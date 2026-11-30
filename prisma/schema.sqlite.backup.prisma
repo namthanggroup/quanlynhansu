@@ -1,0 +1,549 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Company {
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  taxCode      String?
+  address      String?
+  phone        String?
+  email        String?
+  logoUrl      String?
+  codePrefix   String   @default("NV")
+  rulesJson    String?  // Config JSON for leaves, shifts, payroll formulas
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  userRoles           UserCompanyRole[]
+  catalogs            Catalog[]
+  employees           Employee[]
+  contracts           Contract[]
+  workShifts          WorkShift[]
+  attendances         Attendance[]
+  leaveRequests       LeaveRequest[]
+  businessTrips       BusinessTrip[]
+  payrollPeriods      PayrollPeriod[]
+  payrollItems        PayrollItem[]
+  uniformItems        UniformItem[]
+  uniformTransactions UniformTransaction[]
+  assets              Asset[]
+  assetHandovers      AssetHandover[]
+  issuedDocuments     IssuedDocument[]
+  socialInsurances    SocialInsurance[]
+  fileMetadata        FileMetadata[]
+  auditLogs           AuditLog[]
+  notifications       AppNotification[]
+
+  @@map("companies")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String
+  fullName      String
+  phone         String?
+  isSystemAdmin Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  companyRoles  UserCompanyRole[]
+  employee      Employee?
+  auditLogs     AuditLog[]
+  notifications AppNotification[]
+
+  @@map("users")
+}
+
+model UserCompanyRole {
+  id          String   @id @default(uuid())
+  userId      String
+  companyId   String
+  role        String   // SYSTEM_ADMIN, COMPANY_ADMIN, HR, DEPT_MANAGER, ACCOUNTANT, EMPLOYEE
+  permissions String?  // JSON array of specific permissions e.g. ["read:employees", "write:employees"]
+  createdAt   DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId])
+  @@map("user_company_roles")
+}
+
+model Catalog {
+  id          String   @id @default(uuid())
+  companyId   String?  // null means global system catalog
+  type        String   // BRANCH, DEPARTMENT, POSITION, UNIFORM_TYPE, ASSET_GROUP, CONTRACT_TYPE, LEAVE_TYPE, LEAVE_REASON, WORK_SHIFT
+  code        String
+  name        String
+  description String?
+  status      String   @default("ACTIVE") // ACTIVE, INACTIVE
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, type, code])
+  @@map("catalogs")
+}
+
+model Employee {
+  id                    String    @id @default(uuid())
+  companyId             String
+  employeeCode          String
+  userId                String?   @unique
+  fullName              String
+  avatarUrl             String?
+  dob                   String?
+  gender                String?
+  phone                 String?
+  email                 String?
+  addressPermanent      String?
+  addressCurrent        String?
+  emergencyContact      String?
+  cccdNumber            String?
+  cccdDate              String?
+  cccdPlace             String?
+  cccdFileUrl           String?
+  driverLicenseNumber   String?
+  driverLicenseClass    String?
+  driverLicenseDate     String?
+  driverLicenseExpiry   String?
+  driverLicensePlace    String?
+  driverLicenseFileUrl  String?
+  branchId              String?
+  departmentId          String?
+  positionId            String?
+  managerId             String?
+  joinDate              String
+  status                String    @default("ACTIVE") // PROBATION, ACTIVE, SUSPENDED, RESIGNED
+  notes                 String?
+  sensitiveData         String?   // JSON string encrypted/stored securely for salary info, etc.
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  company             Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user                User?                @relation(fields: [userId], references: [id])
+  manager             Employee?            @relation("EmployeeManager", fields: [managerId], references: [id])
+  subordinates        Employee[]           @relation("EmployeeManager")
+  histories           EmploymentHistory[]
+  contracts           Contract[]
+  attendances         Attendance[]
+  leaveRequests       LeaveRequest[]
+  businessTrips       BusinessTrip[]
+  payrollItems        PayrollItem[]
+  uniformTransactions UniformTransaction[]
+  assetHandovers      AssetHandover[]
+  heldAssets          Asset[]              @relation("AssetHolder")
+  socialInsurance     SocialInsurance?
+  readReceipts        DocumentReadReceipt[]
+
+  @@unique([companyId, employeeCode])
+  @@map("employees")
+}
+
+model EmploymentHistory {
+  id            String   @id @default(uuid())
+  employeeId    String
+  companyId     String
+  effectiveDate String
+  type          String   // PROMOTION, TRANSFER, SALARY_CHANGE, DEPT_CHANGE, ONBOARDING, OFFBOARDING
+  oldDeptId     String?
+  newDeptId     String?
+  oldPositionId String?
+  newPositionId String?
+  oldSalary     Float?
+  newSalary     Float?
+  notes         String?
+  createdAt     DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("employment_histories")
+}
+
+model Contract {
+  id                 String    @id @default(uuid())
+  companyId          String
+  employeeId         String
+  contractNumber     String
+  typeId             String?
+  signDate           String
+  startDate          String
+  endDate            String?
+  signerId           String?
+  status             String    @default("ACTIVE") // DRAFT, ACTIVE, EXPIRED, TERMINATED
+  docxTemplatePath   String?
+  signedDriveFileId  String?
+  notes              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  company    Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee   Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  appendices ContractAppendix[]
+
+  @@unique([companyId, contractNumber])
+  @@map("contracts")
+}
+
+model ContractAppendix {
+  id                String   @id @default(uuid())
+  contractId        String
+  appendixNumber    String
+  signDate          String
+  effectiveDate     String
+  changesSummary    String
+  signerId          String?
+  status            String   @default("ACTIVE")
+  signedDriveFileId String?
+  createdAt         DateTime @default(now())
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@map("contract_appendices")
+}
+
+model WorkShift {
+  id             String   @id @default(uuid())
+  companyId      String
+  code           String
+  name           String
+  startTime      String   // e.g. "08:00"
+  endTime        String   // e.g. "17:00"
+  breakStartTime String?  // e.g. "12:00"
+  breakEndTime   String?  // e.g. "13:00"
+  requiredHours  Float    @default(8.0)
+  createdAt      DateTime @default(now())
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  attendances Attendance[]
+
+  @@map("work_shifts")
+}
+
+model Attendance {
+  id           String   @id @default(uuid())
+  companyId    String
+  employeeId   String
+  workDate     String   // YYYY-MM-DD
+  shiftId      String?
+  checkIn      String?  // HH:mm
+  checkOut     String?  // HH:mm
+  workDays     Float    @default(1.0)
+  lateMinutes  Int      @default(0)
+  earlyMinutes Int      @default(0)
+  overtimeHours Float   @default(0)
+  status       String   @default("NORMAL") // NORMAL, LATE, EARLY, ABSENT, LEAVE, OVERTIME
+  locked       Boolean  @default(false)
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  workShift WorkShift? @relation(fields: [shiftId], references: [id])
+
+  @@unique([companyId, employeeId, workDate])
+  @@map("attendances")
+}
+
+model LeaveRequest {
+  id              String   @id @default(uuid())
+  companyId       String
+  employeeId      String
+  leaveTypeId     String
+  startDate       String
+  endDate         String
+  totalDays       Float
+  reason          String
+  approvalStatus  String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  approverId      String?
+  rejectionReason String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("leave_requests")
+}
+
+model BusinessTrip {
+  id               String   @id @default(uuid())
+  companyId        String
+  employeeId       String
+  title            String
+  destination      String
+  startDate        String
+  endDate          String
+  purpose          String
+  participantsJson String?  // JSON list of additional employees
+  approvalStatus   String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  approverId       String?
+  resultNotes      String?
+  attachedFileId   String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("business_trips")
+}
+
+model PayrollPeriod {
+  id          String   @id @default(uuid())
+  companyId   String
+  month       Int
+  year        Int
+  name        String
+  status      String   @default("DRAFT") // DRAFT, APPROVED, LOCKED
+  lockedAt    DateTime?
+  lockedBy    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payrollItems PayrollItem[]
+
+  @@unique([companyId, month, year])
+  @@map("payroll_periods")
+}
+
+model PayrollItem {
+  id              String   @id @default(uuid())
+  payrollPeriodId String
+  companyId       String
+  employeeId      String
+  baseSalary      Float    @default(0)
+  standardDays    Float    @default(26)
+  actualWorkDays  Float    @default(0)
+  paidLeaveDays   Float    @default(0)
+  overtimeHours   Float    @default(0)
+  overtimePay     Float    @default(0)
+  allowancesJson  String?  // JSON array [{ name, amount }]
+  deductionsJson  String?  // JSON array [{ name, amount }]
+  netSalary       Float    @default(0)
+  status          String   @default("DRAFT")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  payrollPeriod PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: Cascade)
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee      Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([payrollPeriodId, employeeId])
+  @@map("payroll_items")
+}
+
+model UniformItem {
+  id           String   @id @default(uuid())
+  companyId    String
+  itemCode     String
+  itemName     String
+  categoryId   String?
+  size         String?
+  color        String?
+  unit         String   @default("Bộ")
+  minStock     Int      @default(5)
+  currentStock Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  transactions UniformTransaction[]
+
+  @@unique([companyId, itemCode])
+  @@map("uniform_items")
+}
+
+model UniformTransaction {
+  id         String   @id @default(uuid())
+  companyId  String
+  itemId     String
+  type       String   // IMPORT, EXPORT, ISSUE, RETURN, ADJUST
+  quantity   Int
+  date       String
+  handlerId  String
+  employeeId String?
+  notes      String?
+  docFileId  String?
+  createdAt  DateTime @default(now())
+
+  company  Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  item     UniformItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  employee Employee?   @relation(fields: [employeeId], references: [id])
+
+  @@map("uniform_transactions")
+}
+
+model Asset {
+  id              String   @id @default(uuid())
+  companyId       String
+  assetCode       String
+  assetName       String
+  categoryId      String?
+  serialNumber    String?
+  purchaseDate    String?
+  purchaseCost    Float?
+  status          String   @default("IN_STOCK") // IN_STOCK, IN_USE, MAINTENANCE, LIQUIDATED
+  currentHolderId String?
+  location        String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company       Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  currentHolder Employee?       @relation("AssetHolder", fields: [currentHolderId], references: [id])
+  handovers     AssetHandover[]
+
+  @@unique([companyId, assetCode])
+  @@map("assets")
+}
+
+model AssetHandover {
+  id             String   @id @default(uuid())
+  companyId      String
+  assetId        String
+  employeeId     String
+  type           String   // HANDOVER, RETURN, TRANSFER
+  date           String
+  handlerId      String
+  conditionNotes String?
+  docFileId      String?
+  createdAt      DateTime @default(now())
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  asset    Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@map("asset_handovers")
+}
+
+model IssuedDocument {
+  id             String   @id @default(uuid())
+  companyId      String
+  docNumber      String
+  title          String
+  categoryId     String?
+  issuedDate     String
+  effectiveDate  String
+  status         String   @default("EFFECTIVE") // EFFECTIVE, EXPIRED, REPLACED
+  version        String   @default("1.0")
+  replacedDocId  String?
+  fileDriveId    String?
+  targetScopeJson String? // Scope JSON e.g. departments, branches, roles
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company      Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  readReceipts DocumentReadReceipt[]
+
+  @@unique([companyId, docNumber])
+  @@map("issued_documents")
+}
+
+model DocumentReadReceipt {
+  id         String   @id @default(uuid())
+  documentId String
+  employeeId String
+  readAt     DateTime @default(now())
+
+  document IssuedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  employee Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, employeeId])
+  @@map("document_read_receipts")
+}
+
+model SocialInsurance {
+  id         String   @id @default(uuid())
+  companyId  String
+  employeeId String   @unique
+  bhxhCode   String
+  status     String   @default("ACTIVE") // ACTIVE, SUSPENDED, DECREASED
+  joinDate   String?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company  Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee             @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  logs     SocialInsuranceLog[]
+
+  @@map("social_insurances")
+}
+
+model SocialInsuranceLog {
+  id                String   @id @default(uuid())
+  socialInsuranceId String
+  companyId         String
+  type              String   // INCREASE, DECREASE, ADJUST_SALARY, SUSPEND
+  effectiveDate     String
+  appliedSalary     Float
+  status            String   @default("PENDING") // PENDING, DONE
+  fileDriveId       String?
+  createdAt         DateTime @default(now())
+
+  socialInsurance SocialInsurance @relation(fields: [socialInsuranceId], references: [id], onDelete: Cascade)
+
+  @@map("social_insurance_logs")
+}
+
+model FileMetadata {
+  id           String   @id @default(uuid())
+  companyId    String
+  moduleName   String   // CONTRACT, CCCD, UNIFORM, ASSET, DECREE, BHXH
+  recordId     String
+  fileName     String
+  mimeType     String
+  fileSize     Int
+  driveFileId  String
+  uploadedBy   String
+  createdAt    DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("file_metadata")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  companyId   String?
+  userId      String
+  action      String   // LOGIN, VIEW_SENSITIVE, CREATE, UPDATE, DELETE, APPROVE, EXPORT
+  module      String
+  recordId    String?
+  detailsJson String?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  company Company? @relation(fields: [companyId], references: [id])
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("audit_logs")
+}
+
+model AppNotification {
+  id        String   @id @default(uuid())
+  companyId String
+  userId    String
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("app_notifications")
+}

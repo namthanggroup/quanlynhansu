@@ -1,0 +1,337 @@
+@import "tailwindcss";
+
+@theme {
+  /* =========================================================================
+     NAM THẮNG GROUP (TAXI ĐIỆN) — ENTERPRISE DESIGN SYSTEM TOKENS
+     ========================================================================= */
+
+  /* 1. Brand Palette (Eco-Lime & Forest Green) */
+  --color-brand-primary: #8BC34A;
+  --color-brand-primary-hover: #7CB342;
+  --color-brand-primary-active: #689F38;
+  --color-brand-primary-fg: #0F1F0E;
+  --color-brand-accent: #2E7D32;
+  --color-brand-surface: #F1F8E9;
+  --color-brand-border: #C5E1A5;
+
+  /* 2. Electric Vehicle (EV) Technical Palette */
+  --color-ev-primary: #2E7D32;
+  --color-ev-surface: #F8FAFC;
+  --color-ev-border: #CBD5E1;
+  --color-ev-text: #1F2937;
+
+  /* 3. Neutral Surfaces & Borders */
+  --color-canvas: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F1F5F9;
+  --color-border-subtle: #E2E8F0;
+  --color-border-control: #CBD5E1;
+
+  /* 4. Typography Colors */
+  --color-ink-primary: #0F172A;
+  --color-ink-secondary: #1F2937;
+  --color-ink-muted: #475569;
+  --color-ink-placeholder: #64748B;
+
+  /* 5. Semantic Status Colors (Minimalist: Green, Red Alert, Neutral White/Slate) */
+  --color-status-success: #2E7D32;
+  --color-status-success-bg: #F1F8E9;
+  --color-status-success-text: #2E7D32;
+
+  --color-status-warning: #DC2626;
+  --color-status-warning-bg: #FEE2E2;
+  --color-status-warning-text: #B91C1C;
+
+  --color-status-danger: #DC2626;
+  --color-status-danger-bg: #FEE2E2;
+  --color-status-danger-text: #B91C1C;
+
+  /* 5b. Minimalist Color Palette Enforcement:
+     Map all secondary rainbow palettes (blue/sky/indigo/purple/violet/teal/cyan/pink) -> Neutral Slate/White
+     Map emerald -> Nam Thắng Green
+     Map amber/orange/yellow/rose -> Red Alert */
+  --color-emerald-50: #F1F8E9;
+  --color-emerald-100: #DCEDC8;
+  --color-emerald-200: #C5E1A5;
+  --color-emerald-300: #AED581;
+  --color-emerald-400: #9CCC65;
+  --color-emerald-500: #8BC34A;
+  --color-emerald-600: #2E7D32;
+  --color-emerald-700: #2E7D32;
+  --color-emerald-800: #1B5E20;
+  --color-emerald-900: #0F1F0E;
+  --color-emerald-950: #0F1F0E;
+
+  --color-amber-50: #F8FAFC;
+  --color-amber-100: #F1F5F9;
+  --color-amber-200: #E2E8F0;
+  --color-amber-300: #CBD5E1;
+  --color-amber-400: #94A3B8;
+  --color-amber-500: #64748B;
+  --color-amber-600: #475569;
+  --color-amber-700: #1F2937;
+  --color-amber-800: #0F172A;
+  --color-amber-900: #0F172A;
+  --color-amber-950: #0F172A;
+
+  --color-orange-50: #F8FAFC;
+  --color-orange-100: #F1F5F9;
+  --color-orange-200: #E2E8F0;
+  --color-orange-300: #CBD5E1;
+  --color-orange-400: #94A3B8;
+  --color-orange-500: #64748B;
+  --color-orange-600: #475569;
+  --color-orange-700: #1F2937;
+  --color-orange-800: #0F172A;
+  --color-orange-900: #0F172A;
+  --color-orange-950: #0F172A;
+
+  --color-yellow-50: #F8FAFC;
+  --color-yellow-100: #F1F5F9;
+  --color-yellow-200: #E2E8F0;
+  --color-yellow-300: #CBD5E1;
+  --color-yellow-400: #94A3B8;
+  --color-yellow-500: #64748B;
+  --color-yellow-600: #475569;
+  --color-yellow-700: #1F2937;
+  --color-yellow-800: #0F172A;
+  --color-yellow-900: #0F172A;
+  --color-yellow-950: #0F172A;
+
+  --color-rose-50: #F8FAFC;
+  --color-rose-100: #F1F5F9;
+  --color-rose-200: #E2E8F0;
+  --color-rose-300: #CBD5E1;
+  --color-rose-400: #94A3B8;
+  --color-rose-500: #64748B;
+  --color-rose-600: #475569;
+  --color-rose-700: #1F2937;
+  --color-rose-800: #0F172A;
+  --color-rose-900: #0F172A;
+  --color-rose-950: #0F172A;
+
+  --color-blue-50: #F8FAFC;
+  --color-blue-100: #F1F5F9;
+  --color-blue-200: #E2E8F0;
+  --color-blue-300: #CBD5E1;
+  --color-blue-400: #94A3B8;
+  --color-blue-500: #64748B;
+  --color-blue-600: #475569;
+  --color-blue-700: #1F2937;
+  --color-blue-800: #0F172A;
+  --color-blue-900: #0F172A;
+  --color-blue-950: #0F172A;
+
+  --color-sky-50: #F8FAFC;
+  --color-sky-100: #F1F5F9;
+  --color-sky-200: #E2E8F0;
+  --color-sky-300: #CBD5E1;
+  --color-sky-400: #94A3B8;
+  --color-sky-500: #64748B;
+  --color-sky-600: #475569;
+  --color-sky-700: #1F2937;
+  --color-sky-800: #0F172A;
+  --color-sky-900: #0F172A;
+  --color-sky-950: #0F172A;
+
+  --color-cyan-50: #F8FAFC;
+  --color-cyan-100: #F1F5F9;
+  --color-cyan-200: #E2E8F0;
+  --color-cyan-300: #CBD5E1;
+  --color-cyan-400: #94A3B8;
+  --color-cyan-500: #64748B;
+  --color-cyan-600: #475569;
+  --color-cyan-700: #1F2937;
+  --color-cyan-800: #0F172A;
+  --color-cyan-900: #0F172A;
+  --color-cyan-950: #0F172A;
+
+  --color-teal-50: #F8FAFC;
+  --color-teal-100: #F1F5F9;
+  --color-teal-200: #E2E8F0;
+  --color-teal-300: #CBD5E1;
+  --color-teal-400: #94A3B8;
+  --color-teal-500: #64748B;
+  --color-teal-600: #475569;
+  --color-teal-700: #1F2937;
+  --color-teal-800: #0F172A;
+  --color-teal-900: #0F172A;
+  --color-teal-950: #0F172A;
+
+  --color-indigo-50: #F8FAFC;
+  --color-indigo-100: #F1F5F9;
+  --color-indigo-200: #E2E8F0;
+  --color-indigo-300: #CBD5E1;
+  --color-indigo-400: #94A3B8;
+  --color-indigo-500: #64748B;
+  --color-indigo-600: #475569;
+  --color-indigo-700: #1F2937;
+  --color-indigo-800: #0F172A;
+  --color-indigo-900: #0F172A;
+  --color-indigo-950: #0F172A;
+
+  --color-violet-50: #F8FAFC;
+  --color-violet-100: #F1F5F9;
+  --color-violet-200: #E2E8F0;
+  --color-violet-300: #CBD5E1;
+  --color-violet-400: #94A3B8;
+  --color-violet-500: #64748B;
+  --color-violet-600: #475569;
+  --color-violet-700: #1F2937;
+  --color-violet-800: #0F172A;
+  --color-violet-900: #0F172A;
+  --color-violet-950: #0F172A;
+
+  --color-purple-50: #F8FAFC;
+  --color-purple-100: #F1F5F9;
+  --color-purple-200: #E2E8F0;
+  --color-purple-300: #CBD5E1;
+  --color-purple-400: #94A3B8;
+  --color-purple-500: #64748B;
+  --color-purple-600: #475569;
+  --color-purple-700: #1F2937;
+  --color-purple-800: #0F172A;
+  --color-purple-900: #0F172A;
+  --color-purple-950: #0F172A;
+
+  --color-fuchsia-50: #F8FAFC;
+  --color-fuchsia-100: #F1F5F9;
+  --color-fuchsia-200: #E2E8F0;
+  --color-fuchsia-300: #CBD5E1;
+  --color-fuchsia-400: #94A3B8;
+  --color-fuchsia-500: #64748B;
+  --color-fuchsia-600: #475569;
+  --color-fuchsia-700: #1F2937;
+  --color-fuchsia-800: #0F172A;
+  --color-fuchsia-900: #0F172A;
+  --color-fuchsia-950: #0F172A;
+
+  --color-pink-50: #F8FAFC;
+  --color-pink-100: #F1F5F9;
+  --color-pink-200: #E2E8F0;
+  --color-pink-300: #CBD5E1;
+  --color-pink-400: #94A3B8;
+  --color-pink-500: #64748B;
+  --color-pink-600: #475569;
+  --color-pink-700: #1F2937;
+  --color-pink-800: #0F172A;
+  --color-pink-900: #0F172A;
+  --color-pink-950: #0F172A;
+
+  /* 6. Font Families */
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --background: #F8FAFC;
+  --foreground: #0F172A;
+  --brand-primary: #8BC34A;
+  --brand-primary-dark: #2E7D32;
+  --brand-primary-light: #F1F8E9;
+  --brand-primary-border: #C5E1A5;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink-primary);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, .font-heading {
+  font-family: var(--font-heading);
+  letter-spacing: -0.015em;
+}
+
+/* Mọi hiển thị biển số, số khung, ODO, tiền tệ phải thẳng hàng con số */
+.font-mono,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+   BROWSER SURFACES & ACCESSIBILITY (IMPECCABLE STANDARD)
+   ========================================================================= */
+
+/* Bôi đen văn bản (Selection) mang sắc thái Eco-Lime Nam Thắng */
+::selection {
+  background-color: #DCEDC8;
+  color: #0F1F0E;
+}
+
+/* Con trỏ nhập liệu (Caret) màu Xanh Rừng Nam Thắng */
+input,
+textarea,
+[contenteditable="true"] {
+  caret-color: #2E7D32;
+}
+
+/* Mọi ô người dùng nhập liệu (trừ readonly / disabled) bắt buộc hiển thị nền trắng (#FFFFFF) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([readonly]):not(:disabled),
+textarea:not([readonly]):not(:disabled),
+select:not(:disabled) {
+  background-color: #FFFFFF !important;
+}
+
+/* Bù khoảng trống đỉnh khi nhảy neo tới phần tử nằm dưới Sticky Header (64px) */
+[id] {
+  scroll-margin-top: 5rem;
+}
+
+/* Thanh cuộn mảnh chuẩn Enterprise */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Tôn trọng cài đặt giảm chuyển động của hệ điều hành */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* =========================================================================
+   REUSABLE UTILITY CLASSES (NAM THẮNG COMPONENT PRIMITIVES)
+   ========================================================================= */
+
+@layer components {
+  /* Chuẩn hóa ô nhập liệu và chọn lọc Enterprise */
+  .nt-input {
+    @apply h-9 w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm text-[#0F172A] placeholder:text-[#64748B] transition-colors focus:border-[#8BC34A] focus:outline-none focus:ring-2 focus:ring-[#8BC34A]/30 disabled:cursor-not-allowed disabled:bg-[#F1F5F9] disabled:text-[#64748B];
+  }
+
+  /* Huy hiệu Biển số xe / Mã nhân viên chuẩn Nam Thắng */
+  .nt-plate-badge {
+    @apply inline-flex items-center gap-1.5 rounded-md border border-[#C5E1A5] bg-[#F1F8E9] px-2.5 py-0.5 font-mono text-xs font-bold tracking-wider text-[#0F1F0E] uppercase shadow-2xs;
+  }
+
+  /* Nền thương hiệu chính với chữ tối #0F1F0E bắt buộc */
+  .bg-brand-primary {
+    background-color: #8BC34A;
+    color: #0F1F0E;
+  }
+}

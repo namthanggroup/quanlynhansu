@@ -1,0 +1,738 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id         String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  code       String   @unique @map("ma") @db.NVarChar(255)
+  name       String   @map("ten") @db.NVarChar(255)
+  taxCode    String?  @map("maSoThue") @db.NVarChar(255)
+  address    String?  @map("diaChi") @db.NVarChar(Max)
+  phone      String?  @map("soDienThoai") @db.NVarChar(255)
+  email      String?  @map("email") @db.NVarChar(255)
+  representativeName     String? @map("nguoiDaiDien") @db.NVarChar(255)
+  representativeTitle    String? @map("chucVuNguoiDaiDien") @db.NVarChar(255)
+  authorizedSignerName   String? @map("nguoiDuocUyQuyen") @db.NVarChar(255)
+  authorizedSignerTitle  String? @map("chucVuNguoiDuocUyQuyen") @db.NVarChar(255)
+  authorizationDocument String? @map("soVanBanUyQuyen") @db.NVarChar(255)
+  logoUrl    String?  @map("duongDanLogo") @db.NVarChar(255)
+  codePrefix String   @default("NV") @map("tienToMa") @db.NVarChar(255)
+  rulesJson  String?  @map("quyTacJson") @db.NVarChar(Max) // Config JSON for leaves, shifts, payroll formulas
+  createdAt  DateTime @default(now()) @map("ngayTao")
+  updatedAt  DateTime @updatedAt @map("ngayCapNhat")
+
+  userRoles           UserCompanyRole[]
+  catalogs            Catalog[]
+  branches            Branch[]
+  employees           Employee[]
+  contracts           Contract[]
+  workShifts          WorkShift[]
+  attendances         Attendance[]
+  leaveRequests       LeaveRequest[]
+  businessTrips       BusinessTrip[]
+  payrollPeriods      PayrollPeriod[]
+  payrollItems        PayrollItem[]
+  uniformItems        UniformItem[]
+  uniformTransactions UniformTransaction[]
+  assets              Asset[]
+  assetHandovers      AssetHandover[]
+  issuedDocuments     IssuedDocument[]
+  socialInsurances    SocialInsurance[]
+  fileMetadata        FileMetadata[]
+  auditLogs           AuditLog[]
+  notifications       AppNotification[]
+  googleDriveConnection GoogleDriveConnection?
+
+  @@map("congTy")
+}
+
+model Branch {
+  id                    String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId             String   @map("idCongTy") @db.NVarChar(36)
+  code                  String   @map("ma") @db.NVarChar(50)
+  name                  String   @map("ten") @db.NVarChar(255)
+  address               String?  @map("diaChi") @db.NVarChar(Max)
+  phone                 String?  @map("soDienThoai") @db.NVarChar(50)
+  email                 String?  @map("email") @db.NVarChar(255)
+  representativeName    String?  @map("nguoiDaiDien") @db.NVarChar(255)
+  representativeTitle   String?  @map("chucVuNguoiDaiDien") @db.NVarChar(255)
+  authorizedSignerName  String?  @map("nguoiDuocUyQuyen") @db.NVarChar(255)
+  authorizedSignerTitle String?  @map("chucVuNguoiDuocUyQuyen") @db.NVarChar(255)
+  authorizationDocument String?  @map("soVanBanUyQuyen") @db.NVarChar(255)
+  status                String   @default("ACTIVE") @map("trangThai") @db.NVarChar(30)
+  createdAt             DateTime @default(now()) @map("ngayTao")
+  updatedAt             DateTime @updatedAt @map("ngayCapNhat")
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employees    Employee[]
+  uniformItems UniformItem[]
+  assets       Asset[]
+
+  @@unique([companyId, code])
+  @@map("chiNhanh")
+}
+
+model GoogleDriveConnection {
+  id                    String    @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId             String    @unique @map("idCongTy") @db.NVarChar(36)
+  googleEmail           String?   @map("emailGoogle") @db.NVarChar(255)
+  encryptedAccessToken  String?   @map("accessTokenMaHoa") @db.NVarChar(Max)
+  encryptedRefreshToken String    @map("refreshTokenMaHoa") @db.NVarChar(Max)
+  tokenExpiry           DateTime? @map("ngayHetHanToken")
+  scope                 String?   @map("phamVi") @db.NVarChar(Max)
+  createdAt             DateTime  @default(now()) @map("ngayTao")
+  updatedAt             DateTime  @updatedAt @map("ngayCapNhat")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("ketNoiGoogleDrive")
+}
+
+model User {
+  id            String    @id @default(uuid()) @map("id") @db.NVarChar(36)
+  email         String    @unique @map("email") @db.NVarChar(255)
+  passwordHash  String    @map("matKhauMaHoa") @db.NVarChar(255)
+  fullName      String    @map("hoTen") @db.NVarChar(255)
+  phone         String?   @map("soDienThoai") @db.NVarChar(255)
+  isSystemAdmin Boolean   @default(false) @map("laQuanTriHeThong")
+  isActive      Boolean   @default(true) @map("dangHoatDong")
+  lastLoginAt   DateTime? @map("ngayDangNhapCuoi")
+  maxDevices    Int       @default(1) @map("soThietBiToiDa")
+  totpSecret    String?   @map("khoaTotp") @db.NVarChar(128)
+  totpEnabled   Boolean   @default(false) @map("batTotp")
+  recoveryCode  String?   @map("maKhoiPhuc") @db.NVarChar(64)
+  createdAt     DateTime  @default(now()) @map("ngayTao")
+  updatedAt     DateTime  @updatedAt @map("ngayCapNhat")
+
+  companyRoles  UserCompanyRole[]
+  devices       UserDevice[]
+  employee      Employee?
+  auditLogs     AuditLog[]
+  notifications AppNotification[]
+
+  @@map("nguoiDung")
+}
+
+model UserCompanyRole {
+  id          String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  userId      String   @map("idNguoiDung") @db.NVarChar(36)
+  companyId   String   @map("idCongTy") @db.NVarChar(36)
+  role        String   @map("vaiTro") @db.NVarChar(255) // SYSTEM_ADMIN, COMPANY_ADMIN, HR, DEPT_MANAGER, ACCOUNTANT, EMPLOYEE
+  permissions String?  @map("quyenHan") @db.NVarChar(255) // JSON array of specific permissions e.g. ["read:employees", "write:employees"]
+  createdAt   DateTime @default(now()) @map("ngayTao")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  company Company @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([userId, companyId])
+  @@map("vaiTroNguoiDungCongTy")
+}
+
+model Catalog {
+  id          String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId   String?  @map("idCongTy") @db.NVarChar(36) // null means global system catalog
+  type        String   @map("loai") @db.NVarChar(255) // BRANCH, DEPARTMENT, POSITION, UNIFORM_TYPE, ASSET_GROUP, CONTRACT_TYPE, LEAVE_TYPE, LEAVE_REASON, WORK_SHIFT
+  code        String   @map("ma") @db.NVarChar(255)
+  name        String   @map("ten") @db.NVarChar(255)
+  description String?  @map("moTa") @db.NVarChar(Max)
+  status      String   @default("HOẠT ĐỘNG") @map("trangThai") @db.NVarChar(255) // HOẠT ĐỘNG, NGỪNG HOẠT ĐỘNG
+  sortOrder   Int      @default(0) @map("thuTuSapXep")
+  parentId    String?  @map("idDanhMucCha") @db.NVarChar(36)
+  createdAt   DateTime @default(now()) @map("ngayTao")
+  updatedAt   DateTime @updatedAt @map("ngayCapNhat")
+
+  company  Company?  @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  parent   Catalog?  @relation("CatalogHierarchy", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  children Catalog[] @relation("CatalogHierarchy")
+
+  @@unique([companyId, type, code])
+  @@map("danhMuc")
+}
+
+model Employee {
+  id                   String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId            String   @map("idCongTy") @db.NVarChar(36)
+  employeeCode         String   @map("maNhanVien") @db.NVarChar(255)
+  userId               String?  @unique @map("idNguoiDung") @db.NVarChar(36)
+  fullName             String   @map("hoTen") @db.NVarChar(255)
+  avatarUrl            String?  @map("duongDanAnhDaiDien") @db.NVarChar(255)
+  dob                  String?  @map("ngaySinh") @db.NVarChar(10)
+  gender               String?  @map("gioiTinh") @db.NVarChar(255)
+  ethnicity            String?  @map("danToc") @db.NVarChar(100)
+  religion             String?  @map("tonGiao") @db.NVarChar(100)
+  nationality          String?  @map("quocTich") @db.NVarChar(100)
+  phone                String?  @map("soDienThoai") @db.NVarChar(255)
+  email                String?  @map("email") @db.NVarChar(255)
+  addressPermanent     String?  @map("diaChiThuongTru") @db.NVarChar(Max)
+  addressCurrent       String?  @map("diaChiHienTai") @db.NVarChar(Max)
+  emergencyContact     String?  @map("lienHeKhanCap") @db.NVarChar(Max)
+  cccdNumber           String?  @map("soCccd") @db.NVarChar(255)
+  cccdDate             String?  @map("ngayCapCccd") @db.NVarChar(10)
+  cccdPlace            String?  @map("noiCapCccd") @db.NVarChar(255)
+  cccdExpiry           String?  @map("ngayHetHanCccd") @db.NVarChar(10)
+  cccdFileUrl          String?  @map("tepCccd") @db.NVarChar(255)
+  driverLicenseNumber  String?  @map("soGiayPhepLaiXe") @db.NVarChar(255)
+  driverLicenseClass   String?  @map("hangGiayPhepLaiXe") @db.NVarChar(255)
+  driverLicenseDate    String?  @map("ngayCapGiayPhepLaiXe") @db.NVarChar(10)
+  driverLicenseExpiry  String?  @map("ngayHetHanGiayPhepLaiXe") @db.NVarChar(255)
+  driverLicensePlace   String?  @map("noiCapGiayPhepLaiXe") @db.NVarChar(255)
+  driverLicenseFileUrl String?  @map("tepGiayPhepLaiXe") @db.NVarChar(255)
+  educationLevel       String?  @map("trinhDoVanHoa") @db.NVarChar(50)
+  trainingLevel        String?  @map("trinhDoDaoTao") @db.NVarChar(100)
+  trainingPlace        String?  @map("noiDaoTao") @db.NVarChar(255)
+  graduationYear       Int?     @map("namTotNghiep")
+  graduationType       String?  @map("loaiTotNghiep") @db.NVarChar(100)
+  maritalStatus        String?  @map("tinhTrangHonNhan") @db.NVarChar(50)
+  staffGroup           String   @default("LÁI XE") @map("khoiNhanSu") @db.NVarChar(50)
+  staffSubGroup        String?  @map("khoiNhanSuChiTiet") @db.NVarChar(100)
+  branchId             String?  @map("idChiNhanh") @db.NVarChar(36)
+  departmentId         String?  @map("idPhongBan") @db.NVarChar(36)
+  positionId           String?  @map("idChucVu") @db.NVarChar(36)
+  jobTitleId           String?  @map("idViTriCongViec") @db.NVarChar(36)
+  workArea             String?  @map("khuVucCongTac") @db.NVarChar(255)
+  managerId            String?  @map("idQuanLy") @db.NVarChar(36)
+  joinDate             String   @map("ngayVaoLam") @db.NVarChar(10)
+  status               String   @default("CHƯA CÓ HỢP ĐỒNG") @map("trangThai") @db.NVarChar(255)
+  resignationDate      String?  @map("ngayNghiViec") @db.NVarChar(10)
+  resignationType      String?  @map("loaiNghiViec") @db.NVarChar(30) // RESIGNED, TERMINATED
+  resignationReason    String?  @map("lyDoNghiViec") @db.NVarChar(Max)
+  notes                String?  @map("ghiChu") @db.NVarChar(Max)
+  sensitiveData        String?  @map("duLieuNhanSuBaoMat") @db.NVarChar(Max) // JSON string encrypted/stored securely for salary info, etc.
+  createdAt            DateTime @default(now()) @map("ngayTao")
+  updatedAt            DateTime @updatedAt @map("ngayCapNhat")
+
+  company             Company               @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  branch              Branch?               @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user                User?                 @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  manager             Employee?             @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subordinates        Employee[]            @relation("EmployeeManager")
+  histories           EmploymentHistory[]
+  contracts           Contract[]
+  attendances         Attendance[]
+  leaveRequests       LeaveRequest[]
+  businessTrips       BusinessTrip[]
+  payrollItems        PayrollItem[]
+  uniformTransactions UniformTransaction[]
+  assetHandovers      AssetHandover[]
+  heldAssets          Asset[]               @relation("AssetHolder")
+  socialInsurance     SocialInsurance?
+  readReceipts        DocumentReadReceipt[]
+
+  @@unique([companyId, employeeCode])
+  @@map("nhanVien")
+}
+
+model EmploymentHistory {
+  id            String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  employeeId    String   @map("idNhanVien") @db.NVarChar(36)
+  companyId     String   @map("idCongTy") @db.NVarChar(36)
+  effectiveDate String   @map("ngayHieuLuc") @db.NVarChar(10)
+  type          String   @map("loai") @db.NVarChar(255) // PROMOTION, TRANSFER, SALARY_CHANGE, DEPT_CHANGE, ONBOARDING, OFFBOARDING
+  oldDeptId     String?  @map("idPhongBanCu") @db.NVarChar(36)
+  newDeptId     String?  @map("idPhongBanMoi") @db.NVarChar(36)
+  oldPositionId String?  @map("idChucVuCu") @db.NVarChar(36)
+  newPositionId String?  @map("idChucVuMoi") @db.NVarChar(36)
+  oldJobTitleId String?  @map("idViTriCu") @db.NVarChar(36)
+  newJobTitleId String?  @map("idViTriMoi") @db.NVarChar(36)
+  oldSalary     Float?   @map("luongCu")
+  newSalary     Float?   @map("luongMoi")
+  notes         String?  @map("ghiChu") @db.NVarChar(Max)
+  createdAt     DateTime @default(now()) @map("ngayTao")
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("lichSuCongTac")
+}
+
+model Contract {
+  id                String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId         String   @map("idCongTy") @db.NVarChar(36)
+  employeeId        String   @map("idNhanVien") @db.NVarChar(36)
+  contractNumber    String   @map("soHopDong") @db.NVarChar(255)
+  contractType      String   @default("LAO ĐỘNG") @map("loaiHopDong") @db.NVarChar(40)
+  typeId            String?  @map("idLoai") @db.NVarChar(36)
+  signDate          String   @map("ngayKy") @db.NVarChar(10)
+  startDate         String   @map("ngayBatDau") @db.NVarChar(10)
+  endDate           String?  @map("ngayKetThuc") @db.NVarChar(10)
+  baseSalary        Float    @default(0) @map("luongCoBan")
+  allowance         Float    @default(0) @map("phuCap")
+  managementFee     Float    @default(0) @map("phiQuanLy")
+  vehicleCategory   String?  @map("phanLoaiXe") @db.NVarChar(100)
+  vehicleType       String?  @map("loaiXe") @db.NVarChar(255)
+  licensePlate      String?  @map("bienKiemSoat") @db.NVarChar(100)
+  chassisNumber     String?  @map("soKhung") @db.NVarChar(100)
+  engineNumber      String?  @map("soMay") @db.NVarChar(100)
+  manufactureYear   String?  @map("namSanXuat") @db.NVarChar(20)
+  vehicleNotes      String?  @map("ghiChuXe") @db.NVarChar(Max)
+  signerId          String?  @map("idNguoiKy") @db.NVarChar(36)
+  status            String   @default("HOẠT ĐỘNG") @map("trangThai") @db.NVarChar(255)
+  docxTemplatePath  String?  @map("duongDanMauDocx") @db.NVarChar(255)
+  signedDriveFileId String?  @map("idTepDaKy") @db.NVarChar(36)
+  notes             String?  @map("ghiChu") @db.NVarChar(Max)
+  createdAt         DateTime @default(now()) @map("ngayTao")
+  updatedAt         DateTime @updatedAt @map("ngayCapNhat")
+
+  company    Company            @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee   Employee           @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  appendices ContractAppendix[]
+
+  @@unique([companyId, contractNumber])
+  @@map("hopDong")
+}
+
+model ContractAppendix {
+  id                String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  contractId        String   @map("idHopDong") @db.NVarChar(36)
+  appendixNumber    String   @map("soPhuLuc") @db.NVarChar(255)
+  signDate          String   @map("ngayKy") @db.NVarChar(10)
+  effectiveDate     String   @map("ngayHieuLuc") @db.NVarChar(10)
+  changesSummary    String   @map("noiDungThayDoi") @db.NVarChar(Max)
+  signerId          String?  @map("idNguoiKy") @db.NVarChar(36)
+  status            String   @default("ACTIVE") @map("trangThai") @db.NVarChar(255)
+  signedDriveFileId String?  @map("idTepDaKy") @db.NVarChar(36)
+  createdAt         DateTime @default(now()) @map("ngayTao")
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("phuLucHopDong")
+}
+
+model WorkShift {
+  id             String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId      String   @map("idCongTy") @db.NVarChar(36)
+  code           String   @map("ma") @db.NVarChar(255)
+  name           String   @map("ten") @db.NVarChar(255)
+  startTime      String   @map("gioBatDau") @db.NVarChar(5) // e.g. "08:00"
+  endTime        String   @map("gioKetThuc") @db.NVarChar(5) // e.g. "17:00"
+  breakStartTime String?  @map("gioBatDauNghi") @db.NVarChar(5) // e.g. "12:00"
+  breakEndTime   String?  @map("gioKetThucNghi") @db.NVarChar(5) // e.g. "13:00"
+  requiredHours  Float    @default(8.0) @map("soGioQuyDinh")
+  createdAt      DateTime @default(now()) @map("ngayTao")
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  attendances Attendance[]
+
+  @@map("caLamViec")
+}
+
+model Attendance {
+  id            String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId     String   @map("idCongTy") @db.NVarChar(36)
+  employeeId    String   @map("idNhanVien") @db.NVarChar(36)
+  workDate      String   @map("ngayLamViec") @db.NVarChar(10) // YYYY-MM-DD
+  shiftId       String?  @map("idCaLamViec") @db.NVarChar(36)
+  checkIn       String?  @map("gioVao") @db.NVarChar(255) // HH:mm
+  checkOut      String?  @map("gioRa") @db.NVarChar(255) // HH:mm
+  workDays      Float    @default(1.0) @map("ngayCong")
+  lateMinutes   Int      @default(0) @map("soPhutDiMuon")
+  earlyMinutes  Int      @default(0) @map("soPhutVeSom")
+  overtimeHours Float    @default(0) @map("gioTangCa")
+  status        String   @default("BÌNH THƯỜNG") @map("trangThai") @db.NVarChar(255)
+  locked        Boolean  @default(false) @map("daKhoa")
+  notes         String?  @map("ghiChu") @db.NVarChar(Max)
+  createdAt     DateTime @default(now()) @map("ngayTao")
+  updatedAt     DateTime @updatedAt @map("ngayCapNhat")
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee  Employee   @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workShift WorkShift? @relation(fields: [shiftId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([companyId, employeeId, workDate])
+  @@map("chamCong")
+}
+
+model LeaveRequest {
+  id              String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId       String   @map("idCongTy") @db.NVarChar(36)
+  employeeId      String   @map("idNhanVien") @db.NVarChar(36)
+  leaveTypeId     String   @map("idLoaiNghi") @db.NVarChar(36)
+  startDate       String   @map("ngayBatDau") @db.NVarChar(10)
+  endDate         String   @map("ngayKetThuc") @db.NVarChar(10)
+  totalDays       Float    @map("tongSoNgay")
+  reason          String   @map("lyDo") @db.NVarChar(Max)
+  approvalStatus  String   @default("CHỜ XỬ LÝ") @map("trangThaiDuyet") @db.NVarChar(255)
+  approverId      String?  @map("idNguoiDuyet") @db.NVarChar(36)
+  rejectionReason String?  @map("lyDoTuChoi") @db.NVarChar(Max)
+  createdAt       DateTime @default(now()) @map("ngayTao")
+  updatedAt       DateTime @updatedAt @map("ngayCapNhat")
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("donNghiPhep")
+}
+
+model BusinessTrip {
+  id               String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId        String   @map("idCongTy") @db.NVarChar(36)
+  employeeId       String   @map("idNhanVien") @db.NVarChar(36)
+  title            String   @map("tieuDe") @db.NVarChar(255)
+  destination      String   @map("diaDiem") @db.NVarChar(255)
+  startDate        String   @map("ngayBatDau") @db.NVarChar(10)
+  endDate          String   @map("ngayKetThuc") @db.NVarChar(10)
+  purpose          String   @map("mucDich") @db.NVarChar(Max)
+  participantsJson String?  @map("nguoiThamGiaJson") @db.NVarChar(Max) // JSON list of additional employees
+  approvalStatus   String   @default("CHỜ XỬ LÝ") @map("trangThaiDuyet") @db.NVarChar(255)
+  approverId       String?  @map("idNguoiDuyet") @db.NVarChar(36)
+  resultNotes      String?  @map("ketQua") @db.NVarChar(Max)
+  attachedFileId   String?  @map("idTepDinhKem") @db.NVarChar(36)
+  createdAt        DateTime @default(now()) @map("ngayTao")
+  updatedAt        DateTime @updatedAt @map("ngayCapNhat")
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("congTac")
+}
+
+model PayrollPeriod {
+  id        String    @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId String    @map("idCongTy") @db.NVarChar(36)
+  month     Int       @map("thang")
+  year      Int       @map("nam")
+  name      String    @map("ten") @db.NVarChar(255)
+  status    String    @default("BẢN NHÁP") @map("trangThai") @db.NVarChar(255)
+  lockedAt  DateTime? @map("ngayKhoa")
+  lockedBy  String?   @map("idNguoiKhoa") @db.NVarChar(36)
+  createdAt DateTime  @default(now()) @map("ngayTao")
+  updatedAt DateTime  @updatedAt @map("ngayCapNhat")
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payrollItems PayrollItem[]
+
+  @@unique([companyId, month, year])
+  @@map("kyLuong")
+}
+
+model PayrollItem {
+  id              String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  payrollPeriodId String   @map("idKyLuong") @db.NVarChar(36)
+  companyId       String   @map("idCongTy") @db.NVarChar(36)
+  employeeId      String   @map("idNhanVien") @db.NVarChar(36)
+  baseSalary      Float    @default(0) @map("luongCoBan")
+  standardDays    Float    @default(26) @map("ngayCongChuan")
+  actualWorkDays  Float    @default(0) @map("ngayCongThucTe")
+  paidLeaveDays   Float    @default(0) @map("ngayNghiCoLuong")
+  overtimeHours   Float    @default(0) @map("gioTangCa")
+  overtimePay     Float    @default(0) @map("tienTangCa")
+  allowancesJson  String?  @map("phuCapJson") @db.NVarChar(Max) // JSON array [{ name, amount }]
+  deductionsJson  String?  @map("khauTruJson") @db.NVarChar(Max) // JSON array [{ name, amount }]
+  netSalary       Float    @default(0) @map("luongThucNhan")
+  status          String   @default("DRAFT") @map("trangThai") @db.NVarChar(255)
+  createdAt       DateTime @default(now()) @map("ngayTao")
+  updatedAt       DateTime @updatedAt @map("ngayCapNhat")
+
+  payrollPeriod PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee      Employee      @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([payrollPeriodId, employeeId])
+  @@map("chiTietLuong")
+}
+
+model UniformItem {
+  id           String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId    String   @map("idCongTy") @db.NVarChar(36)
+  branchId     String?  @map("idChiNhanh") @db.NVarChar(36)
+  itemCode     String   @map("maDongPhuc") @db.NVarChar(255)
+  itemName     String   @map("tenDongPhuc") @db.NVarChar(255)
+  categoryId   String?  @map("idDanhMuc") @db.NVarChar(36)
+  size         String?  @map("kichCo") @db.NVarChar(255)
+  color        String?  @map("mauSac") @db.NVarChar(255)
+  unit         String   @default("Bộ") @map("donViTinh") @db.NVarChar(255)
+  minStock     Int      @default(5) @map("tonKhoToiThieu")
+  currentStock Int      @default(0) @map("tonKhoHienTai")
+  createdAt    DateTime @default(now()) @map("ngayTao")
+  updatedAt    DateTime @updatedAt @map("ngayCapNhat")
+
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  branch       Branch?               @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  transactions UniformTransaction[]
+
+  @@unique([companyId, branchId, itemCode])
+  @@map("dongPhuc")
+}
+
+model UniformTransaction {
+  id         String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId  String   @map("idCongTy") @db.NVarChar(36)
+  itemId     String   @map("idDongPhuc") @db.NVarChar(36)
+  type       String   @map("loai") @db.NVarChar(255) // IMPORT, EXPORT, ISSUE, RETURN, ADJUST
+  quantity   Int      @map("soLuong")
+  date       String   @map("ngay") @db.NVarChar(255)
+  handlerId  String   @map("idNguoiXuLy") @db.NVarChar(36)
+  employeeId String?  @map("idNhanVien") @db.NVarChar(36)
+  notes      String?  @map("ghiChu") @db.NVarChar(Max)
+  docFileId  String?  @map("idTepChungTu") @db.NVarChar(36)
+  createdAt  DateTime @default(now()) @map("ngayTao")
+
+  company  Company     @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  item     UniformItem @relation(fields: [itemId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee Employee?   @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("giaoDichDongPhuc")
+}
+
+model Asset {
+  id              String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId       String   @map("idCongTy") @db.NVarChar(36)
+  branchId        String?  @map("idChiNhanh") @db.NVarChar(36)
+  assetCode       String   @map("maTaiSan") @db.NVarChar(255)
+  assetName       String   @map("tenTaiSan") @db.NVarChar(255)
+  categoryId      String?  @map("idDanhMuc") @db.NVarChar(36)
+  serialNumber    String?  @map("soSerial") @db.NVarChar(255)
+  purchaseDate    String?  @map("ngayMua") @db.NVarChar(10)
+  purchaseCost    Float?   @map("giaMua")
+  status          String   @default("TRONG KHO") @map("trangThai") @db.NVarChar(255)
+  currentHolderId String?  @map("idNguoiDangGiu") @db.NVarChar(36)
+  location        String?  @map("viTri") @db.NVarChar(255)
+  createdAt       DateTime @default(now()) @map("ngayTao")
+  updatedAt       DateTime @updatedAt @map("ngayCapNhat")
+
+  company       Company         @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  branch        Branch?          @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  currentHolder Employee?       @relation("AssetHolder", fields: [currentHolderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  handovers     AssetHandover[]
+
+  @@unique([companyId, assetCode])
+  @@map("taiSan")
+}
+
+model AssetHandover {
+  id             String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId      String   @map("idCongTy") @db.NVarChar(36)
+  assetId        String   @map("idTaiSan") @db.NVarChar(36)
+  employeeId     String   @map("idNhanVien") @db.NVarChar(36)
+  type           String   @map("loai") @db.NVarChar(255) // HANDOVER, RETURN, TRANSFER
+  date           String   @map("ngay") @db.NVarChar(255)
+  handlerId      String   @map("idNguoiXuLy") @db.NVarChar(36)
+  conditionNotes String?  @map("tinhTrang") @db.NVarChar(Max)
+  docFileId      String?  @map("idTepChungTu") @db.NVarChar(36)
+  createdAt      DateTime @default(now()) @map("ngayTao")
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  asset    Asset    @relation(fields: [assetId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("banGiaoTaiSan")
+}
+
+model IssuedDocument {
+  id              String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId       String   @map("idCongTy") @db.NVarChar(36)
+  docNumber       String   @map("soVanBan") @db.NVarChar(255)
+  title           String   @map("tieuDe") @db.NVarChar(255)
+  categoryId      String?  @map("idDanhMuc") @db.NVarChar(36)
+  issuedDate      String   @map("ngayBanHanh") @db.NVarChar(10)
+  effectiveDate   String   @map("ngayHieuLuc") @db.NVarChar(10)
+  status          String   @default("CÓ HIỆU LỰC") @map("trangThai") @db.NVarChar(255)
+  version         String   @default("1.0") @map("phienBan") @db.NVarChar(255)
+  replacedDocId   String?  @map("idVanBanThayThe") @db.NVarChar(36)
+  fileDriveId     String?  @map("idTepDrive") @db.NVarChar(36)
+  targetScopeJson String?  @map("phamViApDungJson") @db.NVarChar(Max) // Scope JSON e.g. departments, branches, roles
+  createdAt       DateTime @default(now()) @map("ngayTao")
+  updatedAt       DateTime @updatedAt @map("ngayCapNhat")
+
+  company      Company               @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  readReceipts DocumentReadReceipt[]
+
+  @@unique([companyId, docNumber])
+  @@map("vanBanBanHanh")
+}
+
+model DocumentReadReceipt {
+  id         String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  documentId String   @map("idVanBan") @db.NVarChar(36)
+  employeeId String   @map("idNhanVien") @db.NVarChar(36)
+  readAt     DateTime @default(now()) @map("ngayDoc")
+
+  document IssuedDocument @relation(fields: [documentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee Employee       @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([documentId, employeeId])
+  @@map("xacNhanDocVanBan")
+}
+
+model SocialInsurance {
+  id         String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId  String   @map("idCongTy") @db.NVarChar(36)
+  employeeId String   @unique @map("idNhanVien") @db.NVarChar(36)
+  bhxhCode   String   @map("maBaoHiemXaHoi") @db.NVarChar(255)
+  status     String   @default("HOẠT ĐỘNG") @map("trangThai") @db.NVarChar(255)
+  joinDate   String?  @map("ngayVaoLam") @db.NVarChar(10)
+  notes      String?  @map("ghiChu") @db.NVarChar(Max)
+  createdAt  DateTime @default(now()) @map("ngayTao")
+  updatedAt  DateTime @updatedAt @map("ngayCapNhat")
+
+  company  Company              @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employee Employee             @relation(fields: [employeeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  logs     SocialInsuranceLog[]
+
+  @@map("baoHiemXaHoi")
+}
+
+model SocialInsuranceLog {
+  id                String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  socialInsuranceId String   @map("idBaoHiemXaHoi") @db.NVarChar(36)
+  companyId         String   @map("idCongTy") @db.NVarChar(36)
+  type              String   @map("loai") @db.NVarChar(255) // INCREASE, DECREASE, ADJUST_SALARY, SUSPEND
+  effectiveDate     String   @map("ngayHieuLuc") @db.NVarChar(10)
+  appliedSalary     Float    @map("mucLuongDong")
+  status            String   @default("CHỜ XỬ LÝ") @map("trangThai") @db.NVarChar(255)
+  fileDriveId       String?  @map("idTepDrive") @db.NVarChar(36)
+  createdAt         DateTime @default(now()) @map("ngayTao")
+
+  socialInsurance SocialInsurance @relation(fields: [socialInsuranceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("lichSuBaoHiemXaHoi")
+}
+
+model FileMetadata {
+  id          String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId   String   @map("idCongTy") @db.NVarChar(36)
+  moduleName  String   @map("tenPhanHe") @db.NVarChar(255) // CONTRACT, CCCD, UNIFORM, ASSET, DECREE, BHXH
+  recordId    String   @map("idBanGhi") @db.NVarChar(36)
+  fileName    String   @map("tenTep") @db.NVarChar(255)
+  mimeType    String   @map("loaiTep") @db.NVarChar(255)
+  fileSize    Int      @map("kichThuocTep")
+  driveFileId String   @map("idTepDrive") @db.NVarChar(36)
+  uploadedBy  String   @map("idNguoiTaiLen") @db.NVarChar(36)
+  notes       String?  @map("ghiChu") @db.NVarChar(Max)
+  createdAt   DateTime @default(now()) @map("ngayTao")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("tepDinhKem")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId   String?  @map("idCongTy") @db.NVarChar(36)
+  userId      String   @map("idNguoiDung") @db.NVarChar(36)
+  action      String   @map("hanhDong") @db.NVarChar(255) // LOGIN, VIEW_SENSITIVE, CREATE, UPDATE, DELETE, APPROVE, EXPORT
+  module      String   @map("phanHe") @db.NVarChar(255)
+  recordId    String?  @map("idBanGhi") @db.NVarChar(36)
+  detailsJson String?  @map("chiTietJson") @db.NVarChar(Max)
+  ipAddress   String?  @map("diaChiIp") @db.NVarChar(255)
+  createdAt   DateTime @default(now()) @map("ngayTao")
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user    User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("nhatKyHeThong")
+}
+
+model AppNotification {
+  id        String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId String   @map("idCongTy") @db.NVarChar(36)
+  userId    String   @map("idNguoiDung") @db.NVarChar(36)
+  title     String   @map("tieuDe") @db.NVarChar(255)
+  message   String   @map("noiDung") @db.NVarChar(Max)
+  link      String?  @map("duongDan") @db.NVarChar(255)
+  isRead    Boolean  @default(false) @map("daDoc")
+  createdAt DateTime @default(now()) @map("ngayTao")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user    User    @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("thongBao")
+}
+
+model ContractTemplate {
+  id             String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  name           String   @map("tenMau") @db.NVarChar(255)
+  contractTypeId String   @map("idLoaiHopDong") @db.NVarChar(36)
+  companyIdsJson String   @map("idCongTyJson") @db.NVarChar(Max)
+  fileName       String   @map("tenTep") @db.NVarChar(255)
+  fileSize       Int      @default(0) @map("kichThuocTep")
+  mimeType       String   @default("application/vnd.openxmlformats-officedocument.wordprocessingml.document") @map("loaiTep") @db.NVarChar(255)
+  driveFileId    String   @map("idTepDrive") @db.NVarChar(255)
+  status         String   @default("HOẠT ĐỘNG") @map("trangThai") @db.NVarChar(30)
+  description    String?  @map("moTa") @db.NVarChar(Max)
+  createdAt      DateTime @default(now()) @map("ngayTao")
+  updatedAt      DateTime @updatedAt @map("ngayCapNhat")
+
+  @@map("mauHopDong")
+}
+
+model ItemTransfer {
+  id              String   @id @default(uuid()) @map("id") @db.NVarChar(36)
+  transferType    String   @map("loaiChuyen") @db.NVarChar(30) // UNIFORM, ASSET
+  fromCompanyId   String   @map("idCongTyGui") @db.NVarChar(36)
+  fromBranchId    String?  @map("idChiNhanhGui") @db.NVarChar(36)
+  toCompanyId     String   @map("idCongTyNhan") @db.NVarChar(36)
+  toBranchId      String?  @map("idChiNhanhNhan") @db.NVarChar(36)
+  uniformItemId   String?  @map("idDongPhuc") @db.NVarChar(36)
+  assetId         String?  @map("idTaiSan") @db.NVarChar(36)
+  itemCode        String   @map("maVatTu") @db.NVarChar(255)
+  itemName        String   @map("tenVatTu") @db.NVarChar(255)
+  quantity        Int      @default(1) @map("soLuong")
+  status          String   @default("CHỜ XỬ LÝ") @map("trangThai") @db.NVarChar(30)
+  transferDate    String   @map("ngayChuyen") @db.NVarChar(10)
+  senderId        String?  @map("idNguoiGui") @db.NVarChar(36)
+  senderName      String?  @map("tenNguoiGui") @db.NVarChar(255)
+  receiverId      String?  @map("idNguoiNhan") @db.NVarChar(36)
+  receiverName    String?  @map("tenNguoiNhan") @db.NVarChar(255)
+  notes           String?  @map("ghiChuGui") @db.NVarChar(Max)
+  rejectionReason String?  @map("lyDoTuChoi") @db.NVarChar(Max)
+  createdAt       DateTime @default(now()) @map("ngayTao")
+  updatedAt       DateTime @updatedAt @map("ngayCapNhat")
+
+  @@map("chuyenKhoVatTu")
+}
+
+model HrNotebookTask {
+  id          String    @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId   String    @map("idCongTy") @db.NVarChar(36)
+  title       String    @map("tieuDe") @db.NVarChar(255)
+  description String?   @map("moTa") @db.NVarChar(Max)
+  dueDate     String    @map("ngayThucHien") @db.NVarChar(10)
+  priority    String    @default("NORMAL") @map("mucDoUuTien") @db.NVarChar(30)
+  isCompleted Boolean   @default(false) @map("daHoanThanh")
+  completedAt DateTime? @map("ngayHoanThanh")
+  completedBy String?   @map("nguoiHoanThanh") @db.NVarChar(255)
+  createdBy   String?   @map("nguoiTao") @db.NVarChar(255)
+  createdById String?   @map("idNguoiTao") @db.NVarChar(36)
+  createdAt   DateTime  @default(now()) @map("ngayTao")
+  updatedAt   DateTime  @updatedAt @map("ngayCapNhat")
+
+  @@map("soTayNhanSu")
+}
+
+model UserDevice {
+  id            String    @id @default(uuid()) @map("id") @db.NVarChar(36)
+  userId        String    @map("idNguoiDung") @db.NVarChar(36)
+  username      String    @map("tenDangNhap") @db.NVarChar(255)
+  deviceId      String    @map("maThietBi") @db.NVarChar(128)
+  verifyCode    String    @map("maDoiChieu") @db.NVarChar(32)
+  deviceName    String    @map("tenThietBi") @db.NVarChar(255)
+  browserInfo   String?   @map("thongTinTrinhDuyet") @db.NVarChar(255)
+  osInfo        String?   @map("thongTinHeDieuHanh") @db.NVarChar(255)
+  gpuInfo       String?   @map("thongTinGpu") @db.NVarChar(500)
+  screenInfo    String?   @map("thongTinManHinh") @db.NVarChar(128)
+  hwFingerprint String    @map("vanTayPhanCung") @db.NVarChar(128)
+  publicKey     String?   @map("khoaCongKhai") @db.NVarChar(Max)
+  keyMode       String    @default("WEBCRYPTO") @map("cheDoKhoa") @db.NVarChar(32)
+  ipAddress     String?   @map("diaChiIp") @db.NVarChar(64)
+  deviceStatus  String    @default("PENDING") @map("trangThaiThietBi") @db.NVarChar(32)
+  createdAt     DateTime  @default(now()) @map("ngayTao")
+  lastSeenAt    DateTime  @default(now()) @map("hoatDongCuoi")
+  approvedAt    DateTime? @map("ngayDuyet")
+  approvedBy    String?   @map("nguoiDuyet") @db.NVarChar(255)
+  note          String?   @map("ghiChu") @db.NVarChar(255)
+  expiresAt     DateTime? @map("ngayHetHan")
+  revokeReason  String?   @map("lyDoThuHoi") @db.NVarChar(500)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([username, deviceId])
+  @@index([userId])
+  @@map("thietBiDangNhap")
+}
+
+

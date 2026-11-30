@@ -1,0 +1,51 @@
+{
+  "name": "app-nhan-su",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "tsc --noEmit",
+    "prisma:generate": "prisma generate",
+    "prisma:push": "prisma db push",
+    "db:seed": "node scripts/seed.js"
+  },
+  "dependencies": {
+    "@babel/runtime": "^8.0.5",
+    "@prisma/client": "^5.19.0",
+    "@types/qrcode": "^1.5.6",
+    "bcryptjs": "^2.4.3",
+    "clsx": "^2.1.1",
+    "date-fns": "^3.6.0",
+    "docxtemplater": "^3.50.0",
+    "exceljs": "^4.4.0",
+    "googleapis": "^144.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "jszip": "^3.10.2",
+    "lucide-react": "^0.544.0",
+    "mammoth": "^1.13.0",
+    "next": "^16.3.6",
+    "pdf-lib": "^1.17.1",
+    "pizzip": "^3.1.7",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tailwind-merge": "^2.5.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/node": "^20.16.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "postcss": "^8.4.47",
+    "prisma": "^5.19.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.6.2"
+  },
+  "optionalDependencies": {
+    "@next/swc-win32-x64-msvc": "^16.3.6"
+  }
+}

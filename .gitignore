@@ -1,0 +1,47 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*-projects-*.json
+*service-account*.json
+client_secret_*.json
+admin_recovery_code.txt
+
+# Build & Dependencies
+.next/
+.next-*/
+.npm-cache/
+node_modules/
+tsconfig.tsbuildinfo
+*.log
+
+# Runtime Uploads, Backups & Local Scratch
+uploads/
+backups/
+scratch/
+.impeccable/
+nam-thang-taxi-ui/
+template nhân sự/
+
+# Local Data Exports, Scratch Docs & Internal Ops Notes
+*.xlsx
+*.docx
+*.tar.gz
+docx_*.txt
+clear data.txt
+prompt.txt
+tech.txt
+template.txt
+nguyên tắc thiết kế.txt
+READ.md
+
+# Local / Ad-hoc Ops Scripts (keep seed & schema migration scripts)
+scripts/deploy_update.py
+scripts/check_*.js
+scripts/restore_*.js
+scripts/find_*.js
+scripts/sample_*.js
+scripts/test_*.js
+scripts/run_fix_*.js
+scripts/normalize_*.js
+scripts/import-excel-data.js
