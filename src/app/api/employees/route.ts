@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { writeAuditLog } from '@/lib/audit-log';
 import { formatPersonName } from '@/lib/date-format';
 import { deriveBaseStaffGroup } from '@/lib/db-value-map';
+import { syncExpiredContracts } from '@/lib/contract-expiry';
 
 async function resolveCompanyId(payload: ReturnType<typeof verifyToken>) {
   if (!payload) return null;
@@ -155,6 +156,8 @@ export async function GET(req: Request) {
     if (!payload) {
       return NextResponse.json({ error: 'Phiên đăng nhập đã hết hạn' }, { status: 401 });
     }
+
+    await syncExpiredContracts();
 
     if (checkCccd) {
       if (checkCccd.length < 6) {
@@ -999,6 +1002,8 @@ export async function POST(req: Request) {
     if (!payload) {
       return NextResponse.json({ error: 'Phiên đăng nhập đã hết hạn' }, { status: 401 });
     }
+
+    await syncExpiredContracts();
     if (isDirectorRole(payload)) {
       return NextResponse.json(
         { error: 'Tài khoản Giám đốc chỉ có quyền xem dữ liệu, không được phép thực hiện thao tác chỉnh sửa.' },

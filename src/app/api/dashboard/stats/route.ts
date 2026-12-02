@@ -11,6 +11,7 @@ import {
 import { prisma } from '@/lib/prisma';
 import { getOrSetServerCache } from '@/lib/server-cache';
 import { formatStaffSubGroupLabel } from '@/lib/db-value-map';
+import { syncExpiredContracts } from '@/lib/contract-expiry';
 import ExcelJS from 'exceljs';
 
 function resolveDriverVehicleInfo(
@@ -191,6 +192,7 @@ export async function GET(req: Request) {
     if (!payload) {
       return NextResponse.json({ error: 'Phiên đăng nhập đã hết hạn' }, { status: 401 });
     }
+    await syncExpiredContracts();
     const isDirector = isDirectorRole(payload);
 
     const { searchParams } = new URL(req.url);

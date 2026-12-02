@@ -1228,7 +1228,8 @@ export default function ContractsPage() {
                 options={[
                   { value: 'ALL', label: 'Tất cả trạng thái' },
                   { value: 'ACTIVE', label: 'Còn hiệu lực' },
-                  { value: 'TERMINATED', label: 'Đã kết thúc' },
+                  { value: 'EXPIRED', label: 'Đã hết hạn' },
+                  { value: 'TERMINATED', label: 'Đã chấm dứt' },
                 ]}
               />
             </div>
@@ -1352,8 +1353,20 @@ export default function ContractsPage() {
                         </button>
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span className={`${c.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'} text-xs px-2.5 py-1 rounded-md font-semibold inline-block`}>
-                          {c.status === 'ACTIVE' ? 'Còn hiệu lực' : 'Đã kết thúc'}
+                        <span
+                          className={`${
+                            c.status === 'ACTIVE'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : c.status === 'EXPIRED'
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : 'bg-slate-100 text-slate-600 border border-slate-200'
+                          } text-xs px-2.5 py-1 rounded-md font-semibold inline-block`}
+                        >
+                          {c.status === 'ACTIVE'
+                            ? 'Còn hiệu lực'
+                            : c.status === 'EXPIRED'
+                            ? 'Đã hết hạn'
+                            : 'Đã chấm dứt'}
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-xs text-slate-500 max-w-[160px] truncate" title={c.notes || ''}>
@@ -1597,10 +1610,16 @@ export default function ContractsPage() {
                         className={`text-xs px-2.5 py-0.5 rounded-full font-bold border ${
                           detailContract?.status === 'ACTIVE'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : detailContract?.status === 'EXPIRED'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
                             : 'bg-slate-100 text-slate-600 border-slate-200'
                         }`}
                       >
-                        {detailContract?.status === 'ACTIVE' ? 'Còn hiệu lực' : 'Đã kết thúc'}
+                        {detailContract?.status === 'ACTIVE'
+                          ? 'Còn hiệu lực'
+                          : detailContract?.status === 'EXPIRED'
+                          ? 'Đã hết hạn'
+                          : 'Đã chấm dứt'}
                       </span>
                       {loadingDetail && (
                         <span className="text-[11px] text-slate-500 animate-pulse">Đang tải chi tiết...</span>

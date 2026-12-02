@@ -6,6 +6,7 @@ import { writeAuditLog } from '@/lib/audit-log';
 import { formatPersonName, formatVNDate } from '@/lib/date-format';
 import { bumpServerCacheVersion } from '@/lib/server-cache';
 import { deriveBaseStaffGroup } from '@/lib/db-value-map';
+import { resolveEffectiveContractStatus, syncExpiredContracts } from '@/lib/contract-expiry';
 
 export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -14,6 +15,8 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     const token = cookieStore.get('token')?.value;
     const payload = token ? verifyToken(token) : null;
     const isDirector = isDirectorRole(payload);
+
+    await syncExpiredContracts();
 
     const employee = await prisma.employee.findUnique({
       where: { id: params.id },
@@ -358,6 +361,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
         ? []
         : employee.contracts.map((c) => ({
             ...c,
+            status: resolveEffectiveContractStatus(c.status, c.endDate),
             contractTypeName: (c.typeId ? catMap.get(c.typeId) : null) || c.contractType,
           })),
       joinDate: firstContractDate || employee.joinDate,

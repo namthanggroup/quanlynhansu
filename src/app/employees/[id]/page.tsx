@@ -2153,10 +2153,16 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                             className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${
                               c.status === 'ACTIVE'
                                 ? 'bg-[#F1F8E9] text-[#2E7D32] border-[#C5E1A5]'
+                                : c.status === 'EXPIRED'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
                                 : 'bg-slate-100 text-slate-600 border-slate-200'
                             }`}
                           >
-                            {c.status === 'ACTIVE' ? 'ĐANG HIỆU LỰC' : c.status}
+                            {c.status === 'ACTIVE'
+                              ? 'ĐANG HIỆU LỰC'
+                              : c.status === 'EXPIRED'
+                              ? 'ĐÃ HẾT HẠN'
+                              : 'ĐÃ CHẤM DỨT'}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap" onDoubleClick={(e) => e.stopPropagation()}>
@@ -2782,6 +2788,10 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                           ) : wp.status === 'NO_CONTRACT' ? (
                             <span className="bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold px-2.5 py-0.5 rounded-full">
                               Chờ ký HĐ mới
+                            </span>
+                          ) : wp.status === 'EXPIRED' ? (
+                            <span className="bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
+                              Đã hết hạn
                             </span>
                           ) : (
                             <span className="bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
@@ -5503,10 +5513,18 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                           className={`text-[11px] px-2 py-0.5 rounded-full font-bold border ${
                             detailC?.status === 'ACTIVE'
                               ? 'bg-[#F1F8E9] text-[#2E7D32] border-[#C5E1A5]'
+                              : detailC?.status === 'EXPIRED'
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
                               : 'bg-slate-100 text-slate-600 border-slate-200'
                           }`}
                         >
-                          {detailC?.status === 'ACTIVE' ? 'ĐANG HIỆU LỰC' : detailC?.status || '—'}
+                          {detailC?.status === 'ACTIVE'
+                            ? 'ĐANG HIỆU LỰC'
+                            : detailC?.status === 'EXPIRED'
+                            ? 'ĐÃ HẾT HẠN'
+                            : detailC?.status === 'TERMINATED'
+                            ? 'ĐÃ CHẤM DỨT'
+                            : detailC?.status || '—'}
                         </span>
                       </div>
                     </div>

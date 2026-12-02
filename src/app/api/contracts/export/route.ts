@@ -9,6 +9,11 @@ import {
 import { prisma } from '@/lib/prisma';
 import { formatVNDate } from '@/lib/date-format';
 import { formatStaffSubGroupLabel, normalizeStaffGroupToCode } from '@/lib/db-value-map';
+import {
+  getVietnamTodayIso,
+  resolveEffectiveContractStatus,
+  syncExpiredContracts,
+} from '@/lib/contract-expiry';
 import ExcelJS from 'exceljs';
 
 async function resolveCompanyId(payload: ReturnType<typeof verifyToken>) {
@@ -44,10 +49,15 @@ function formatContractTypeLabel(rawType: string | null | undefined, mappedName?
   return cleanTextField(rawType);
 }
 
-function formatContractStatusLabel(status: string | null | undefined): string {
-  const s = String(status || '').trim().toUpperCase();
-  if (s === 'ACTIVE' || s === 'HOẠT ĐỘNG') return 'Còn hiệu lực';
-  return 'Đã kết thúc';
+function formatContractStatusLabel(
+  status: string | null | undefined,
+  endDate?: string | null,
+  todayVN = getVietnamTodayIso()
+): string {
+  const effective = resolveEffectiveContractStatus(status, endDate, todayVN);
+  if (effective === 'ACTIVE' || effective === 'HOẠT ĐỘNG') return 'Còn hiệu lực';
+  if (effective === 'EXPIRED' || effective === 'HẾT HẠN') return 'Đã hết hạn';
+  return 'Đã chấm dứt';
 }
 
 export async function POST(req: Request) {
@@ -65,6 +75,9 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
+
+    await syncExpiredContracts();
+    const todayVN = getVietnamTodayIso();
 
     const companyId = await resolveCompanyId(payload);
     if (!companyId) {
@@ -97,7 +110,11 @@ export async function POST(req: Request) {
     } else {
       if (filterStatus === 'ACTIVE') {
         andClauses.push({ status: 'ACTIVE' });
+      } else if (filterStatus === 'EXPIRED') {
+        andClauses.push({ status: 'EXPIRED' });
       } else if (filterStatus === 'TERMINATED') {
+        andClauses.push({ status: 'TERMINATED' });
+      } else if (filterStatus === 'INACTIVE') {
         andClauses.push({ status: { not: 'ACTIVE' } });
       }
       if (filterType && filterType !== 'ALL') {
@@ -314,7 +331,7 @@ export async function POST(req: Request) {
         stt: idx + 1,
         contractNumber: cleanTextField(c.contractNumber),
         contractTypeName,
-        statusText: formatContractStatusLabel(c.status),
+        statusText: formatContractStatusLabel(c.status, c.endDate, todayVN),
         employeeCode: cleanTextField(emp?.employeeCode).toUpperCase(),
         fullName: cleanTextField(emp?.fullName).toLocaleUpperCase('vi-VN'),
         companyName: companyMap.get(c.companyId) || (emp?.companyId ? companyMap.get(emp.companyId) || '' : ''),

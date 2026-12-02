@@ -6,6 +6,11 @@ import { getOrSetServerCache } from '@/lib/server-cache';
 import { getNextContractNumber } from './next-number/route';
 import { writeAuditLog } from '@/lib/audit-log';
 import { normalizeStaffGroupToCode } from '@/lib/db-value-map';
+import {
+  getVietnamTodayIso,
+  resolveEffectiveContractStatus,
+  syncExpiredContracts,
+} from '@/lib/contract-expiry';
 
 async function resolveCompanyId(payload: ReturnType<typeof verifyToken>) {
   if (!payload) return null;
@@ -29,6 +34,9 @@ export async function GET(req: Request) {
     if (isDirectorRole(payload)) {
       return NextResponse.json([]);
     }
+
+    await syncExpiredContracts();
+    const todayVN = getVietnamTodayIso();
 
     const companyId = await resolveCompanyId(payload);
     if (!companyId) {
@@ -109,6 +117,7 @@ export async function GET(req: Request) {
       const typeNames = new Map(contractTypes.map((t) => [t.id, t.name]));
       return NextResponse.json({
         ...contract,
+        status: resolveEffectiveContractStatus(contract.status, contract.endDate, todayVN),
         employee: contract.employee
           ? {
               ...contract.employee,
@@ -125,6 +134,7 @@ export async function GET(req: Request) {
     if (paginated) {
       const pageCacheKey = JSON.stringify([
         'contracts-page',
+        todayVN,
         companyId,
         branchFilter || null,
         search.toLowerCase(),
@@ -142,7 +152,11 @@ export async function GET(req: Request) {
         if (branchFilter) andClauses.push({ employee: { branchId: branchFilter } });
         if (filterStatus === 'ACTIVE') {
           andClauses.push({ status: 'ACTIVE' });
+        } else if (filterStatus === 'EXPIRED') {
+          andClauses.push({ status: 'EXPIRED' });
         } else if (filterStatus === 'TERMINATED') {
+          andClauses.push({ status: 'TERMINATED' });
+        } else if (filterStatus === 'INACTIVE') {
           andClauses.push({ status: { not: 'ACTIVE' } });
         }
         if (filterType && filterType !== 'ALL') {
@@ -217,6 +231,7 @@ export async function GET(req: Request) {
         const typeNames = new Map(contractTypes.map((t) => [t.id, t.name]));
         const items = rows.map((contract) => ({
           ...contract,
+          status: resolveEffectiveContractStatus(contract.status, contract.endDate, todayVN),
           employee: contract.employee
             ? {
                 ...contract.employee,
@@ -241,7 +256,7 @@ export async function GET(req: Request) {
       return NextResponse.json(pageResult);
     }
 
-    const cacheKey = JSON.stringify(['contracts', companyId, branchFilter || null]);
+    const cacheKey = JSON.stringify(['contracts', todayVN, companyId, branchFilter || null]);
     const result = await getOrSetServerCache(cacheKey, 60000, async () => {
       const [rawContracts, rawEmployees, contractTypes] = await Promise.all([
         prisma.contract.findMany({
@@ -279,6 +294,7 @@ export async function GET(req: Request) {
 
       return filteredContracts.map((contract) => ({
         ...contract,
+        status: resolveEffectiveContractStatus(contract.status, contract.endDate, todayVN),
         employee: empMap.get(contract.employeeId) || null,
         appendices: [],
         contractTypeName: contract.typeId
@@ -311,6 +327,9 @@ export async function POST(req: Request) {
     if (isDirectorRole(payload)) {
       return NextResponse.json([]);
     }
+
+    await syncExpiredContracts();
+    const todayVN = getVietnamTodayIso();
 
     const companyId = await resolveCompanyId(payload);
     if (!companyId) {

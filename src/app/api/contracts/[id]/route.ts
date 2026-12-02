@@ -13,6 +13,7 @@ import {
 import { writeAuditLog } from '@/lib/audit-log';
 import { formatVNDate } from '@/lib/date-format';
 import { formatCombinedPositionTitle, formatStaffSubGroupLabel } from '@/lib/db-value-map';
+import { resolveEffectiveContractStatus, syncExpiredContracts } from '@/lib/contract-expiry';
 
 export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -20,6 +21,8 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     const token = (await cookies()).get('token')?.value;
     const payload = token ? verifyToken(token) : null;
     if (!payload) return NextResponse.json({ error: 'Phiên đăng nhập đã hết hạn' }, { status: 401 });
+
+    await syncExpiredContracts();
 
     const contract = await prisma.contract.findUnique({
       where: { id: params.id },
@@ -141,7 +144,10 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     };
 
     return NextResponse.json({
-      contract,
+      contract: {
+        ...contract,
+        status: resolveEffectiveContractStatus(contract.status, contract.endDate),
+      },
       formattedData,
     });
   } catch (error: any) {
