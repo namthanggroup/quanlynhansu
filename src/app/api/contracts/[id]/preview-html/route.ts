@@ -206,14 +206,23 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       signDateShort: formatVietnameseDateShort(contract.signDate),
       baseSalary: new Intl.NumberFormat('vi-VN').format(contract.baseSalary),
       baseSalaryText: numberToVietnameseCurrency(contract.baseSalary),
+      responsibilitySalary: new Intl.NumberFormat('vi-VN').format(Math.round(contract.responsibilitySalary || 0)),
+      responsibilitySalaryText: numberToVietnameseCurrency(Math.round(contract.responsibilitySalary || 0)),
+      luongTrachNhiem: new Intl.NumberFormat('vi-VN').format(Math.round(contract.responsibilitySalary || 0)),
+      luongTrachNhiemText: numberToVietnameseCurrency(Math.round(contract.responsibilitySalary || 0)),
+      luongTrachNhiemChu: numberToVietnameseCurrency(Math.round(contract.responsibilitySalary || 0)),
       luongHeSo107: new Intl.NumberFormat('vi-VN').format(Math.round(contract.baseSalary * 1.07)),
       luongHeSo107Text: numberToVietnameseCurrency(Math.round(contract.baseSalary * 1.07)),
       baseSalary107: new Intl.NumberFormat('vi-VN').format(Math.round(contract.baseSalary * 1.07)),
       baseSalary107Text: numberToVietnameseCurrency(Math.round(contract.baseSalary * 1.07)),
       allowance: new Intl.NumberFormat('vi-VN').format(contract.allowance),
       allowanceText: numberToVietnameseCurrency(contract.allowance),
-      tongLuong: new Intl.NumberFormat('vi-VN').format(Math.round(contract.baseSalary + contract.allowance)),
-      tongLuongText: numberToVietnameseCurrency(Math.round(contract.baseSalary + contract.allowance)),
+      tongLuong: new Intl.NumberFormat('vi-VN').format(
+        Math.round(contract.baseSalary + (contract.responsibilitySalary || 0) + contract.allowance)
+      ),
+      tongLuongText: numberToVietnameseCurrency(
+        Math.round(contract.baseSalary + (contract.responsibilitySalary || 0) + contract.allowance)
+      ),
       phiQuanLy: new Intl.NumberFormat('vi-VN').format(Math.round(contract.managementFee || 0)),
       managementFee: new Intl.NumberFormat('vi-VN').format(Math.round(contract.managementFee || 0)),
       phiQuanLyText: (() => {

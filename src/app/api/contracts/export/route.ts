@@ -227,6 +227,7 @@ export async function POST(req: Request) {
       { header: 'Ngày bắt đầu', key: 'startDate', width: 14 },
       { header: 'Ngày hết hạn', key: 'endDate', width: 16 },
       { header: 'Lương cơ bản (VNĐ)', key: 'baseSalary', width: 18 },
+      { header: 'Lương trách nhiệm (VNĐ)', key: 'responsibilitySalary', width: 20 },
       { header: 'Phụ cấp (VNĐ)', key: 'allowance', width: 16 },
       { header: 'Tổng lương & phụ cấp (VNĐ)', key: 'totalSalary', width: 22 },
       { header: 'Phí quản lý HTKD (VNĐ/ngày)', key: 'managementFee', width: 22 },
@@ -273,7 +274,13 @@ export async function POST(req: Request) {
       'licensePlate',
       'manufactureYear',
     ]);
-    const moneyKeys = new Set(['baseSalary', 'allowance', 'totalSalary', 'managementFee']);
+    const moneyKeys = new Set([
+      'baseSalary',
+      'responsibilitySalary',
+      'allowance',
+      'totalSalary',
+      'managementFee',
+    ]);
 
     const centeredColNumbers = new Set<number>();
     const moneyColNumbers = new Set<number>();
@@ -295,8 +302,9 @@ export async function POST(req: Request) {
           : cleanTextField(emp?.staffGroup);
 
       const baseSalaryNum = Math.round(Number(c.baseSalary) || 0);
+      const responsibilitySalaryNum = Math.round(Number(c.responsibilitySalary) || 0);
       const allowanceNum = Math.round(Number(c.allowance) || 0);
-      const totalSalaryNum = baseSalaryNum + allowanceNum;
+      const totalSalaryNum = baseSalaryNum + responsibilitySalaryNum + allowanceNum;
       const managementFeeNum = Math.round(Number(c.managementFee) || 0);
 
       const mappedTypeName = c.typeId ? catMap.get(c.typeId) : undefined;
@@ -323,6 +331,7 @@ export async function POST(req: Request) {
         startDate: formatVNDate(c.startDate, ''),
         endDate: c.endDate ? formatVNDate(c.endDate, '') : 'Không thời hạn',
         baseSalary: baseSalaryNum,
+        responsibilitySalary: responsibilitySalaryNum,
         allowance: allowanceNum,
         totalSalary: totalSalaryNum,
         managementFee: managementFeeNum,

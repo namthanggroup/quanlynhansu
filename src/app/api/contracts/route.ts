@@ -60,6 +60,7 @@ export async function GET(req: Request) {
       startDate: true,
       endDate: true,
       baseSalary: true,
+      responsibilitySalary: true,
       allowance: true,
       managementFee: true,
       vehicleCategory: true,
@@ -325,6 +326,7 @@ export async function POST(req: Request) {
       endDate,
       signDate,
       baseSalary,
+      responsibilitySalary,
       allowance,
       managementFee,
       vehicleCategory,
@@ -337,6 +339,7 @@ export async function POST(req: Request) {
       notes,
     } = await req.json();
     const parsedBaseSalary = Number(baseSalary || 0);
+    const parsedResponsibilitySalary = Number(responsibilitySalary || 0);
     const parsedAllowance = Number(allowance || 0);
     const parsedManagementFee = Number(managementFee || 0);
 
@@ -382,10 +385,15 @@ export async function POST(req: Request) {
     if (
       !Number.isFinite(parsedBaseSalary) ||
       parsedBaseSalary < 0 ||
+      !Number.isFinite(parsedResponsibilitySalary) ||
+      parsedResponsibilitySalary < 0 ||
       !Number.isFinite(parsedAllowance) ||
       parsedAllowance < 0
     ) {
-      return NextResponse.json({ error: 'Lương cơ bản và phụ cấp phải là số không âm' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Lương cơ bản, lương trách nhiệm và phụ cấp phải là số không âm' },
+        { status: 400 }
+      );
     }
 
     const isHdhtkd =
@@ -510,6 +518,7 @@ export async function POST(req: Request) {
               endDate: endDate || null,
               docxTemplatePath: durationSpec,
               baseSalary: parsedBaseSalary,
+              responsibilitySalary: parsedResponsibilitySalary,
               allowance: parsedAllowance,
               managementFee:
                 !isCompanyVehicle && Number.isFinite(parsedManagementFee) && parsedManagementFee >= 0

@@ -136,6 +136,7 @@ export default function ContractsPage() {
     durationValue: '',
     endDate: '',
     baseSalary: '',
+    responsibilitySalary: '',
     allowance: '',
     managementFee: '',
     vehicleCategory: '',
@@ -165,6 +166,7 @@ export default function ContractsPage() {
   const [savingSalaryInfo, setSavingSalaryInfo] = useState(false);
   const [salaryEditForm, setSalaryEditForm] = useState({
     baseSalary: '',
+    responsibilitySalary: '',
     allowance: '',
   });
 
@@ -472,6 +474,7 @@ export default function ContractsPage() {
       durationValue: '',
       endDate: '',
       baseSalary: '',
+      responsibilitySalary: '',
       allowance: '',
       managementFee: '',
       vehicleCategory: '',
@@ -541,6 +544,9 @@ export default function ContractsPage() {
     setEditingSalaryContract(contract);
     setSalaryEditForm({
       baseSalary: contract.baseSalary ? String(Math.round(contract.baseSalary)) : '0',
+      responsibilitySalary: contract.responsibilitySalary
+        ? String(Math.round(contract.responsibilitySalary))
+        : '0',
       allowance: contract.allowance ? String(Math.round(contract.allowance)) : '0',
     });
   };
@@ -611,6 +617,7 @@ export default function ContractsPage() {
         durationValue: '',
         endDate: '',
         baseSalary: '',
+        responsibilitySalary: '',
         allowance: '',
         managementFee: '',
         vehicleCategory: '',
@@ -1329,13 +1336,18 @@ export default function ContractsPage() {
                         <button
                           type="button"
                           onClick={() => openEditSalaryModal(c)}
-                          title="Bấm để sửa Lương cơ bản & Phụ cấp"
+                          title="Bấm để sửa Lương cơ bản, Lương trách nhiệm & Phụ cấp"
                           className="text-left group/sal rounded-lg px-2 py-1 -mx-2 -my-1 hover:bg-[#f1f8e9] border border-transparent hover:border-[#c5e1a5] transition cursor-pointer"
                         >
                           <div className="font-semibold text-slate-800 flex items-center gap-1.5">
                             <span>Lương: {formatCurrency(c.baseSalary)} đ</span>
                             <Pencil className="w-3 h-3 text-[#689f38] opacity-0 group-hover/sal:opacity-100 transition" />
                           </div>
+                          {Number(c.responsibilitySalary || 0) > 0 && (
+                            <div className="text-[#2e5318] font-medium mt-0.5">
+                              Lương TN: {formatCurrency(c.responsibilitySalary)} đ
+                            </div>
+                          )}
                           <div className="text-slate-500 mt-0.5">Phụ cấp: {formatCurrency(c.allowance)} đ</div>
                         </button>
                       </td>
@@ -1723,7 +1735,7 @@ export default function ContractsPage() {
                       <Pencil className="w-3 h-3 text-[#33691e]" /> Sửa Lương & Phụ cấp
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                     <div className="bg-white rounded-lg border border-slate-200 p-3">
                       <div className="text-slate-500">Lương cơ bản:</div>
                       <div className="font-mono font-bold text-sm text-slate-900 mt-0.5">
@@ -1732,6 +1744,17 @@ export default function ContractsPage() {
                       {Number(detailContract?.baseSalary || 0) > 0 && (
                         <div className="text-[11px] text-slate-500 italic mt-0.5">
                           {formatCurrencyWords(detailContract?.baseSalary)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-200 p-3">
+                      <div className="text-slate-500">Lương trách nhiệm:</div>
+                      <div className="font-mono font-bold text-sm text-slate-900 mt-0.5">
+                        {formatCurrency(detailContract?.responsibilitySalary || 0)} đ
+                      </div>
+                      {Number(detailContract?.responsibilitySalary || 0) > 0 && (
+                        <div className="text-[11px] text-slate-500 italic mt-0.5">
+                          {formatCurrencyWords(detailContract?.responsibilitySalary)}
                         </div>
                       )}
                     </div>
@@ -1753,7 +1776,11 @@ export default function ContractsPage() {
                       <div className="font-mono font-bold text-sm text-[#2e4619] mt-0.5">
                         {isHdhtkdDetail
                           ? `${formatCurrency(detailContract?.managementFee || 0)} đ/ngày`
-                          : `${formatCurrency(Number(detailContract?.baseSalary || 0) + Number(detailContract?.allowance || 0))} đ`}
+                          : `${formatCurrency(
+                              Number(detailContract?.baseSalary || 0) +
+                                Number(detailContract?.responsibilitySalary || 0) +
+                                Number(detailContract?.allowance || 0)
+                            )} đ`}
                       </div>
                       {isHdhtkdDetail && Number(detailContract?.managementFee || 0) > 0 && (
                         <div className="text-[11px] text-[#33691e] italic mt-0.5">
@@ -2312,7 +2339,7 @@ export default function ContractsPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Lương cơ bản (VNĐ)</label>
                   <MoneyInput
@@ -2321,6 +2348,17 @@ export default function ContractsPage() {
                       setFormData((prev) => ({ ...prev, baseSalary: rawDigits }));
                     }}
                     placeholder="VD: 10.000.000"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Lương trách nhiệm (VNĐ)</label>
+                  <MoneyInput
+                    value={formData.responsibilitySalary}
+                    onValueChange={(rawDigits) => {
+                      setFormData((prev) => ({ ...prev, responsibilitySalary: rawDigits }));
+                    }}
+                    placeholder="VD: 2.000.000"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold text-slate-800"
                   />
                 </div>
@@ -2534,7 +2572,7 @@ export default function ContractsPage() {
               <div>
                 <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
                   <Pencil size={16} className="text-[#558B2F]" />
-                  Cập nhật Lương cơ bản &amp; Phụ cấp
+                  Cập nhật Lương cơ bản, Lương trách nhiệm &amp; Phụ cấp
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Số HĐ: <strong className="font-mono text-slate-800">{editingSalaryContract.contractNumber}</strong> — Nhân sự:{' '}
@@ -2570,6 +2608,23 @@ export default function ContractsPage() {
               </div>
 
               <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Lương trách nhiệm (VNĐ)</label>
+                <MoneyInput
+                  placeholder="VD: 2.000.000"
+                  value={salaryEditForm.responsibilitySalary}
+                  onValueChange={(rawDigits) => {
+                    setSalaryEditForm((prev) => ({ ...prev, responsibilitySalary: rawDigits }));
+                  }}
+                  className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm font-mono font-bold text-slate-900"
+                />
+                {salaryEditForm.responsibilitySalary !== '' && Number(salaryEditForm.responsibilitySalary) > 0 && (
+                  <p className="text-[11px] text-[#33691e] italic mt-1">
+                    Bằng chữ: <strong>{formatCurrencyWords(salaryEditForm.responsibilitySalary)}</strong>
+                  </p>
+                )}
+              </div>
+
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Phụ cấp (VNĐ)</label>
                 <MoneyInput
                   placeholder="VD: 1.000.000"
@@ -2589,7 +2644,12 @@ export default function ContractsPage() {
               <div className="rounded-xl border border-[#8BC34A]/50 bg-[#F1F8E9] px-3.5 py-2.5 flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-700">Tổng lương &amp; phụ cấp:</span>
                 <strong className="font-mono text-sm text-[#33691e]">
-                  {formatCurrency(Number(salaryEditForm.baseSalary || 0) + Number(salaryEditForm.allowance || 0))} đ
+                  {formatCurrency(
+                    Number(salaryEditForm.baseSalary || 0) +
+                      Number(salaryEditForm.responsibilitySalary || 0) +
+                      Number(salaryEditForm.allowance || 0)
+                  )}{' '}
+                  đ
                 </strong>
               </div>
 

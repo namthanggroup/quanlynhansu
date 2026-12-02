@@ -107,12 +107,21 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       signDateShort: formatVietnameseDateShort(contract.signDate),
       baseSalary: new Intl.NumberFormat('vi-VN').format(contract.baseSalary),
       baseSalaryText: numberToVietnameseCurrency(contract.baseSalary),
+      responsibilitySalary: new Intl.NumberFormat('vi-VN').format(Math.round(contract.responsibilitySalary || 0)),
+      responsibilitySalaryText: numberToVietnameseCurrency(Math.round(contract.responsibilitySalary || 0)),
+      luongTrachNhiem: new Intl.NumberFormat('vi-VN').format(Math.round(contract.responsibilitySalary || 0)),
+      luongTrachNhiemText: numberToVietnameseCurrency(Math.round(contract.responsibilitySalary || 0)),
+      luongTrachNhiemChu: numberToVietnameseCurrency(Math.round(contract.responsibilitySalary || 0)),
       luongHeSo107: new Intl.NumberFormat('vi-VN').format(Math.round(contract.baseSalary * 1.07)),
       luongHeSo107Text: numberToVietnameseCurrency(Math.round(contract.baseSalary * 1.07)),
       allowance: new Intl.NumberFormat('vi-VN').format(contract.allowance),
       allowanceText: numberToVietnameseCurrency(contract.allowance),
-      tongLuong: new Intl.NumberFormat('vi-VN').format(Math.round(contract.baseSalary + contract.allowance)),
-      tongLuongText: numberToVietnameseCurrency(Math.round(contract.baseSalary + contract.allowance)),
+      tongLuong: new Intl.NumberFormat('vi-VN').format(
+        Math.round(contract.baseSalary + (contract.responsibilitySalary || 0) + contract.allowance)
+      ),
+      tongLuongText: numberToVietnameseCurrency(
+        Math.round(contract.baseSalary + (contract.responsibilitySalary || 0) + contract.allowance)
+      ),
       phiQuanLy: new Intl.NumberFormat('vi-VN').format(Math.round(contract.managementFee || 0)),
       phiQuanLyText: (() => {
         const raw = numberToVietnameseCurrency(Math.round(contract.managementFee || 0));
@@ -177,6 +186,14 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
       updateData.baseSalary = sal;
     }
 
+    if (body.responsibilitySalary !== undefined) {
+      const respSal = Number(String(body.responsibilitySalary).replace(/\D/g, '') || 0);
+      if (!Number.isFinite(respSal) || respSal < 0) {
+        return NextResponse.json({ error: 'Lương trách nhiệm phải là số không âm' }, { status: 400 });
+      }
+      updateData.responsibilitySalary = respSal;
+    }
+
     if (body.allowance !== undefined) {
       const allow = Number(String(body.allowance).replace(/\D/g, '') || 0);
       if (!Number.isFinite(allow) || allow < 0) {
@@ -224,6 +241,14 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
         `Lương cơ bản: ${new Intl.NumberFormat('vi-VN').format(contract.baseSalary || 0)}đ → ${new Intl.NumberFormat('vi-VN').format(updateData.baseSalary)}đ`
       );
     }
+    if (
+      updateData.responsibilitySalary !== undefined &&
+      updateData.responsibilitySalary !== (contract.responsibilitySalary || 0)
+    ) {
+      changedParts.push(
+        `Lương trách nhiệm: ${new Intl.NumberFormat('vi-VN').format(contract.responsibilitySalary || 0)}đ → ${new Intl.NumberFormat('vi-VN').format(updateData.responsibilitySalary)}đ`
+      );
+    }
     if (updateData.allowance !== undefined && updateData.allowance !== contract.allowance) {
       changedParts.push(
         `Phụ cấp: ${new Intl.NumberFormat('vi-VN').format(contract.allowance || 0)}đ → ${new Intl.NumberFormat('vi-VN').format(updateData.allowance)}đ`
@@ -245,6 +270,12 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
         employeeCode: contract.employee.employeeCode,
         contractNumber: contract.contractNumber,
         ...(updateData.baseSalary !== undefined ? { oldBaseSalary: contract.baseSalary, newBaseSalary: updateData.baseSalary } : {}),
+        ...(updateData.responsibilitySalary !== undefined
+          ? {
+              oldResponsibilitySalary: contract.responsibilitySalary || 0,
+              newResponsibilitySalary: updateData.responsibilitySalary,
+            }
+          : {}),
         ...(updateData.allowance !== undefined ? { oldAllowance: contract.allowance, newAllowance: updateData.allowance } : {}),
       },
       req,
