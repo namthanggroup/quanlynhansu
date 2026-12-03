@@ -53,7 +53,8 @@ export default function DevicePendingPage() {
   const handleCopyForZalo = async () => {
     if (!info) return;
     const text = [
-      `[YÊU CẦU DUYỆT THIẾT BỊ — APP NHÂN SỰ NAM THẮNG]`,
+      `[YÊU CẦU DUYỆT THIẾT BỊ]`,
+      `• Tên app: Quản Lý Nhân Sự Tập Đoàn Nam Thắng`,
       `• Nhân sự: ${info.fullName || ''} (${info.username || ''})`,
       `• Mã đối chiếu: ${info.verifyCode || ''}`,
       `• Thiết bị: ${info.deviceName || ''}`,
@@ -78,7 +79,10 @@ export default function DevicePendingPage() {
         <div className="p-7 space-y-5">
           <div className="flex flex-col items-center text-center">
             <BrandLogo appName="Quản Trị Nhân Sự" size="md" />
-            <h1 className="mt-4 text-xl font-bold text-[#0F172A]">
+            <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#F1F8E9] border border-[#C5E1A5] px-3.5 py-1 text-xs font-bold text-[#2E7D32]">
+              <span>Tên app: Quản Lý Nhân Sự Tập Đoàn Nam Thắng</span>
+            </div>
+            <h1 className="mt-3 text-xl font-bold text-[#0F172A]">
               {isRevoked ? 'Yêu cầu thiết bị đã bị từ chối' : 'Phòng chờ Phê duyệt Thiết bị'}
             </h1>
             <p className="mt-1 text-xs text-[#64748B] leading-relaxed">
@@ -123,6 +127,12 @@ export default function DevicePendingPage() {
                   <span>Thông tin phiên yêu cầu</span>
                 </div>
                 <div className="grid grid-cols-3 gap-1 pt-1">
+                  <span className="text-[#64748B]">Tên app:</span>
+                  <span className="col-span-2 font-bold text-[#2E7D32]">
+                    Quản Lý Nhân Sự Tập Đoàn Nam Thắng
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
                   <span className="text-[#64748B]">Tài khoản:</span>
                   <span className="col-span-2 font-semibold text-[#0F172A]">
                     {info?.fullName} ({info?.username})
