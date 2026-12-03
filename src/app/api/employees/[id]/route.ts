@@ -8,6 +8,104 @@ import { bumpServerCacheVersion } from '@/lib/server-cache';
 import { deriveBaseStaffGroup } from '@/lib/db-value-map';
 import { resolveEffectiveContractStatus, syncExpiredContracts } from '@/lib/contract-expiry';
 
+function getRestoredStatusLabel(status: string): string {
+  switch (String(status || '').trim().toUpperCase()) {
+    case 'DEBT_CHECKING':
+      return 'Đang xác nhận công nợ';
+    case 'DEBT_CLEARED':
+      return 'Hoàn thành xác nhận công nợ';
+    case 'BUSINESS_COOPERATION':
+      return 'Hợp tác kinh doanh (Đang làm việc)';
+    case 'LABOR':
+      return 'Lao động (Đang làm việc)';
+    case 'PROBATION':
+      return 'Thử việc (Đang làm việc)';
+    case 'NO_CONTRACT':
+      return 'Chưa có hợp đồng (Đang làm việc)';
+    default:
+      return status || 'Đang làm việc';
+  }
+}
+
+function resolveAdminPreviousStatus(
+  contracts: Array<{ status: string; endDate: string | null; startDate: string; contractType: string }>,
+  histories: Array<{ type: string; createdAt: Date }>,
+  rawAuditLogs: Array<{ module: string; detailsJson: string | null; createdAt: Date }>
+) {
+  const sortedContracts = [...contracts].sort((a, b) =>
+    String(b.startDate || '').localeCompare(String(a.startDate || ''))
+  );
+  const activeContract = sortedContracts.find(
+    (c) => resolveEffectiveContractStatus(c.status, c.endDate) === 'ACTIVE'
+  );
+  const latestValidContract = sortedContracts.find(
+    (c) => c.status !== 'TERMINATED' && c.status !== 'CANCELLED'
+  );
+  const workingStatus =
+    activeContract?.contractType || latestValidContract?.contractType || 'NO_CONTRACT';
+
+  const sortedHistories = [...histories].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
+  const offboardingIdx = (() => {
+    for (let i = sortedHistories.length - 1; i >= 0; i--) {
+      if (sortedHistories[i].type === 'OFFBOARDING' || sortedHistories[i].type === 'NHÂN SỰ NGHỈ VIỆC') {
+        return i;
+      }
+    }
+    return -1;
+  })();
+
+  const offboardingTime =
+    offboardingIdx >= 0 ? new Date(sortedHistories[offboardingIdx].createdAt).getTime() : Infinity;
+
+  // 1. Ưu tiên tra cứu trạng thái liền trước trong AuditLog (ghi nhận cả thao tác CANCEL_DEBT_CHECK)
+  const validPrevSet = new Set([
+    'DEBT_CHECKING',
+    'DEBT_CLEARED',
+    'BUSINESS_COOPERATION',
+    'LABOR',
+    'PROBATION',
+    'NO_CONTRACT',
+  ]);
+  const empLogsAsc = [...rawAuditLogs]
+    .filter((l) => l.module === 'EMPLOYEE' && new Date(l.createdAt).getTime() < offboardingTime - 200)
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+  for (let i = empLogsAsc.length - 1; i >= 0; i--) {
+    try {
+      const parsed = empLogsAsc[i].detailsJson ? JSON.parse(empLogsAsc[i].detailsJson!) : null;
+      const st = String(parsed?.status || '').trim().toUpperCase();
+      if (validPrevSet.has(st)) {
+        return {
+          autoPreviousStatus: st,
+          autoPreviousStatusLabel: getRestoredStatusLabel(st),
+          workingStatus,
+          workingStatusLabel: getRestoredStatusLabel(workingStatus),
+        };
+      }
+    } catch {
+      // ignore malformed json
+    }
+  }
+
+  // 2. Dự phòng tra cứu từ bảng lichSuCongTac ngay trước bước OFFBOARDING
+  const prevHistory = offboardingIdx > 0 ? sortedHistories[offboardingIdx - 1] : null;
+  let autoPreviousStatus = workingStatus;
+  if (prevHistory?.type === 'DEBT_CLEARED') {
+    autoPreviousStatus = 'DEBT_CLEARED';
+  } else if (prevHistory?.type === 'DEBT_CHECKING') {
+    autoPreviousStatus = 'DEBT_CHECKING';
+  }
+
+  return {
+    autoPreviousStatus,
+    autoPreviousStatusLabel: getRestoredStatusLabel(autoPreviousStatus),
+    workingStatus,
+    workingStatusLabel: getRestoredStatusLabel(workingStatus),
+  };
+}
+
 export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
@@ -385,6 +483,9 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       activityLogs: isDirector
         ? formattedAuditLogs.filter((l) => l.module !== 'CONTRACT')
         : formattedAuditLogs,
+      adminRestoreInfo: payload?.isSystemAdmin
+        ? resolveAdminPreviousStatus(employee.contracts, employee.histories, rawAuditLogs)
+        : null,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -532,9 +633,15 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
         orderBy: { startDate: 'desc' },
       });
       const restoredStatus = activeContract?.contractType || 'NO_CONTRACT';
-      const updated = await prisma.employee.update({
-        where: { id: params.id },
-        data: { status: restoredStatus },
+      const updated = await prisma.$transaction(async (tx) => {
+        const res = await tx.employee.update({
+          where: { id: params.id },
+          data: { status: restoredStatus },
+        });
+        await tx.employmentHistory.deleteMany({
+          where: { employeeId: params.id, type: 'DEBT_CHECKING' },
+        });
+        return res;
       });
       writeAuditLog({
         userId: payload.userId,
@@ -555,11 +662,127 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
       return NextResponse.json(updated);
     }
 
-    if (body.status === 'CANCEL_RESIGNATION' || body.status === 'RESTORE_WORKING') {
-      return NextResponse.json(
-        { error: 'Chỉ nhân viên đang xác nhận công nợ mới được phép hủy xác nhận công nợ để khôi phục làm lại.' },
-        { status: 400 }
+    if (
+      body.status === 'ADMIN_RESTORE_PREVIOUS' ||
+      body.status === 'CANCEL_RESIGNATION' ||
+      body.status === 'RESTORE_WORKING'
+    ) {
+      if (!payload.isSystemAdmin) {
+        return NextResponse.json(
+          {
+            error:
+              'Chỉ Quản trị hệ thống (Admin) mới có quyền chuyển nhân viên đã nghỉ việc về trạng thái trước đó.',
+          },
+          { status: 403 }
+        );
+      }
+
+      const [empContracts, empHistories, empLogs] = await Promise.all([
+        prisma.contract.findMany({
+          where: { employeeId: employee.id },
+          select: { status: true, endDate: true, startDate: true, contractType: true },
+        }),
+        prisma.employmentHistory.findMany({
+          where: { employeeId: employee.id },
+          orderBy: { createdAt: 'asc' },
+        }),
+        prisma.auditLog.findMany({
+          where: { recordId: employee.id },
+          orderBy: { createdAt: 'asc' },
+          select: { module: true, detailsJson: true, createdAt: true },
+        }),
+      ]);
+
+      const { autoPreviousStatus, workingStatus } = resolveAdminPreviousStatus(
+        empContracts,
+        empHistories,
+        empLogs
       );
+
+      const requestedTarget = String(body.targetStatus || 'AUTO').trim().toUpperCase();
+      const restoredStatus =
+        requestedTarget === 'WORKING'
+          ? workingStatus
+          : requestedTarget === 'DEBT_CHECKING'
+          ? 'DEBT_CHECKING'
+          : requestedTarget === 'DEBT_CLEARED'
+          ? 'DEBT_CLEARED'
+          : requestedTarget === 'NO_CONTRACT'
+          ? 'NO_CONTRACT'
+          : autoPreviousStatus;
+
+      const restoredLabel = getRestoredStatusLabel(restoredStatus);
+      const todayIso = new Date().toISOString().slice(0, 10);
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const result = await tx.employee.update({
+          where: { id: employee.id },
+          data: {
+            status: restoredStatus,
+            resignationDate: null,
+            resignationType: null,
+            resignationReason: null,
+          },
+        });
+
+        await tx.employmentHistory.deleteMany({
+          where: { employeeId: employee.id, type: 'OFFBOARDING' },
+        });
+
+        if (restoredStatus === 'DEBT_CHECKING') {
+          await tx.employmentHistory.deleteMany({
+            where: { employeeId: employee.id, type: 'DEBT_CLEARED' },
+          });
+          const hasDebtCheck = empHistories.some((h) => h.type === 'DEBT_CHECKING');
+          if (!hasDebtCheck) {
+            await tx.employmentHistory.create({
+              data: {
+                employeeId: employee.id,
+                companyId: employee.companyId,
+                effectiveDate: todayIso,
+                type: 'DEBT_CHECKING',
+                notes: 'Admin khôi phục từ trạng thái nghỉ việc về Đang xác nhận công nợ',
+              },
+            });
+          }
+        } else if (restoredStatus !== 'DEBT_CLEARED') {
+          await tx.employmentHistory.deleteMany({
+            where: {
+              employeeId: employee.id,
+              type: { in: ['DEBT_CHECKING', 'DEBT_CLEARED'] },
+            },
+          });
+        }
+
+        return result;
+      });
+
+      writeAuditLog({
+        userId: payload.userId,
+        companyId: employee.companyId,
+        action: 'UPDATE',
+        module: 'EMPLOYEE',
+        recordId: employee.id,
+        details: {
+          message: `Admin chuyển nhân viên ${employee.fullName} (${employee.employeeCode}) từ trạng thái nghỉ việc về trạng thái trước đó: ${restoredLabel}`,
+          employeeId: employee.id,
+          employeeCode: employee.employeeCode,
+          fullName: employee.fullName,
+          previousResignationStatus: employee.status,
+          previousResignationDate: employee.resignationDate,
+          previousResignationReason: employee.resignationReason,
+          status: restoredStatus,
+          restoredLabel,
+        },
+        req,
+      });
+
+      bumpServerCacheVersion();
+      return NextResponse.json({
+        ...updated,
+        restoredStatus,
+        restoredStatusLabel: restoredLabel,
+      });
     }
 
     if (body.status === 'RESIGNED' || body.status === 'TERMINATED') {

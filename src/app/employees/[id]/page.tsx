@@ -112,6 +112,7 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
   const params = use(props.params);
   const { confirm, showAlert, showToast } = useConfirm();
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [isSystemAdminUser, setIsSystemAdminUser] = useState(false);
   const [isDirector, setIsDirector] = useState(false);
   const [deletingUniformTxId, setDeletingUniformTxId] = useState<string | null>(null);
   const [employee, setEmployee] = useState<any>(null);
@@ -1184,6 +1185,9 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
               me?.currentRole === 'COMPANY_ADMIN'
           )
         );
+        setIsSystemAdminUser(
+          Boolean(me?.user?.isSystemAdmin || me?.currentRole === 'SYSTEM_ADMIN')
+        );
         const directorFlag = Boolean(
           me?.user &&
             !me.user.isSystemAdmin &&
@@ -1520,30 +1524,64 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
   };
 
   const [restoringWorking, setRestoringWorking] = useState(false);
-  const handleRestoreWorking = async () => {
-    if (
-      !window.confirm(
-        `Bạn có chắc chắn muốn xóa trạng thái nghỉ việc và ngày nghỉ việc, khôi phục nhân viên ${employee.fullName} (${employee.employeeCode}) tiếp tục làm việc bình thường?`
-      )
-    ) {
-      return;
-    }
+  const [adminRestoreTarget, setAdminRestoreTarget] = useState<
+    'AUTO' | 'WORKING' | 'DEBT_CHECKING' | 'DEBT_CLEARED'
+  >('AUTO');
+
+  const handleAdminRestorePrevious = async () => {
+    const autoLabel =
+      employee?.adminRestoreInfo?.autoPreviousStatusLabel || 'Trạng thái trước khi nghỉ việc';
+    const workingLabel =
+      employee?.adminRestoreInfo?.workingStatusLabel || 'Đang làm việc';
+    const targetDesc =
+      adminRestoreTarget === 'WORKING'
+        ? workingLabel
+        : adminRestoreTarget === 'DEBT_CHECKING'
+        ? 'Đang xác nhận công nợ'
+        : adminRestoreTarget === 'DEBT_CLEARED'
+        ? 'Hoàn thành xác nhận công nợ'
+        : autoLabel;
+
+    const ok = await confirm({
+      title: 'Khôi phục trạng thái nhân viên (Quyền Admin)',
+      message: `Xác nhận hủy trạng thái nghỉ việc của nhân viên ${employee.fullName} (${employee.employeeCode}) và chuyển về trạng thái:\n• ${targetDesc}?`,
+      confirmText: 'Xác nhận chuyển trạng thái',
+      variant: 'info',
+    });
+    if (!ok) return;
+
     setRestoringWorking(true);
     try {
       const res = await fetch(`/api/employees/${params.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'RESTORE_WORKING' }),
+        body: JSON.stringify({
+          status: 'ADMIN_RESTORE_PREVIOUS',
+          targetStatus: adminRestoreTarget,
+        }),
       });
-      if (res.ok) {
-        clearClientCache();
-        window.location.reload();
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        await showAlert({
+          title: 'Không thể chuyển trạng thái',
+          message: data?.error || 'Không thể khôi phục trạng thái trước đó',
+          variant: 'danger',
+        });
         return;
       }
-      const data = await res.json().catch(() => null);
-      alert(data?.error || 'Không thể khôi phục trạng thái làm việc');
+      clearClientCache();
+      setShowOffboarding(false);
+      showToast({
+        message: `Đã chuyển nhân viên về trạng thái: ${data?.restoredStatusLabel || targetDesc}`,
+        variant: 'success',
+      });
+      await refreshEmployee();
     } catch {
-      alert('Lỗi kết nối khi khôi phục trạng thái làm việc');
+      await showAlert({
+        title: 'Lỗi kết nối',
+        message: 'Lỗi kết nối máy chủ khi chuyển trạng thái nhân viên',
+        variant: 'danger',
+      });
     } finally {
       setRestoringWorking(false);
     }
@@ -3660,7 +3698,45 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
               )}
             </div>
 
-            <div className="flex justify-between items-center gap-3 border-t border-slate-100 pt-3">
+            {isSystemAdminUser &&
+              ['RESIGNED', 'TERMINATED', 'NGHỈ VIỆC', 'ĐÃ NGHỈ VIỆC', 'ĐÃ SA THẢI', 'ĐÃ CHẤM DỨT'].includes(
+                employee.status
+              ) && (
+                <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3.5 space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="text-xs">
+                      <div className="font-bold text-emerald-950 flex items-center gap-1.5">
+                        <RotateCcw className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Khôi phục trạng thái trước đó (Quyền Quản trị hệ thống)</span>
+                      </div>
+                      <p className="text-[11px] text-emerald-800 mt-0.5">
+                        Trạng thái liền trước ghi nhận:{' '}
+                        <strong>
+                          {employee.adminRestoreInfo?.autoPreviousStatusLabel || 'Đang làm việc'}
+                        </strong>
+                      </p>
+                    </div>
+                    <div className="w-full sm:w-64 shrink-0">
+                      <select
+                        value={adminRestoreTarget}
+                        onChange={(e) => setAdminRestoreTarget(e.target.value as any)}
+                        className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      >
+                        <option value="AUTO">
+                          Trạng thái trước đó ({employee.adminRestoreInfo?.autoPreviousStatusLabel || ' Tự động'})
+                        </option>
+                        <option value="WORKING">
+                          Đang làm việc ({employee.adminRestoreInfo?.workingStatusLabel || 'Khôi phục làm việc'})
+                        </option>
+                        <option value="DEBT_CHECKING">Đang xác nhận công nợ</option>
+                        <option value="DEBT_CLEARED">Hoàn thành xác nhận công nợ</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            <div className="flex flex-wrap justify-between items-center gap-3 border-t border-slate-100 pt-3">
               {employee.status === 'DEBT_CHECKING' || employee.status === 'ĐANG XÁC NHẬN CÔNG NỢ' ? (
                 <button
                   type="button"
@@ -3670,6 +3746,19 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-emerald-700" />
                   {submittingDebt ? 'Đang khôi phục...' : 'Hủy xác nhận công nợ (Khôi phục làm lại)'}
+                </button>
+              ) : isSystemAdminUser &&
+                ['RESIGNED', 'TERMINATED', 'NGHỈ VIỆC', 'ĐÃ NGHỈ VIỆC', 'ĐÃ SA THẢI', 'ĐÃ CHẤM DỨT'].includes(
+                  employee.status
+                ) ? (
+                <button
+                  type="button"
+                  disabled={restoringWorking}
+                  onClick={handleAdminRestorePrevious}
+                  className="rounded-lg border border-emerald-400 bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-slate-300 px-3.5 py-2 text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  {restoringWorking ? 'Đang khôi phục...' : 'Chuyển về trạng thái trước đó'}
                 </button>
               ) : (
                 <div />

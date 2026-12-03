@@ -28,6 +28,7 @@ import {
   FileCheck2,
   AlertTriangle,
   Settings,
+  RotateCcw,
 } from 'lucide-react';
 
 function formatDateDMY(raw: string | null | undefined): string {
@@ -55,8 +56,13 @@ function getDateParts(raw: string | null | undefined) {
 }
 
 export default function ResignedEmployeesPage() {
-  const { showAlert, showToast } = useConfirm();
+  const { confirm, showAlert, showToast } = useConfirm();
   const [savingResignInfo, setSavingResignInfo] = useState<boolean>(false);
+  const [restoringEmp, setRestoringEmp] = useState<boolean>(false);
+  const [isSystemAdmin, setIsSystemAdmin] = useState<boolean>(() => {
+    const me = peekClientCache('/api/auth/me');
+    return Boolean(me?.user?.isSystemAdmin || me?.currentRole === 'SYSTEM_ADMIN');
+  });
   const [isDirector, setIsDirector] = useState<boolean>(() => {
     const me = peekClientCache('/api/auth/me');
     return Boolean(
@@ -182,6 +188,7 @@ export default function ResignedEmployeesPage() {
       setDepartments(Array.isArray(deptData) ? deptData : []);
       setAllTemplates(Array.isArray(tplData?.templates) ? tplData.templates : []);
       if (meData) {
+        setIsSystemAdmin(Boolean(meData?.user?.isSystemAdmin || meData?.currentRole === 'SYSTEM_ADMIN'));
         setIsDirector(
           Boolean(
             meData?.user &&
@@ -1034,6 +1041,58 @@ export default function ResignedEmployeesPage() {
               </div>
 
               <div className="flex items-center gap-2">
+                {isSystemAdmin && (
+                  <button
+                    type="button"
+                    disabled={restoringEmp}
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: 'Chuyển về trạng thái trước đó (Quyền Admin)',
+                        message: `Xác nhận hủy trạng thái nghỉ việc của nhân viên ${selectedEmp.fullName} (${selectedEmp.employeeCode}) và khôi phục về trạng thái liền trước đó?`,
+                        confirmText: 'Xác nhận chuyển trạng thái',
+                        variant: 'info',
+                      });
+                      if (!ok) return;
+                      setRestoringEmp(true);
+                      try {
+                        const res = await fetch(`/api/employees/${selectedEmp.id}`, {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ status: 'ADMIN_RESTORE_PREVIOUS', targetStatus: 'AUTO' }),
+                        });
+                        const data = await res.json().catch(() => null);
+                        if (!res.ok) {
+                          await showAlert({
+                            title: 'Không thể chuyển trạng thái',
+                            message: data?.error || 'Không thể khôi phục trạng thái trước đó',
+                            variant: 'danger',
+                          });
+                          return;
+                        }
+                        clearClientCache();
+                        const targetEmp = selectedEmp;
+                        setSelectedEmp(null);
+                        showToast({
+                          message: `Đã chuyển ${targetEmp.fullName} về trạng thái: ${data?.restoredStatusLabel || 'trước đó'}`,
+                          variant: 'success',
+                        });
+                        fetchResignedEmployees(true, currentPage);
+                      } catch {
+                        await showAlert({
+                          title: 'Lỗi kết nối',
+                          message: 'Không thể kết nối máy chủ khi chuyển trạng thái nhân viên',
+                          variant: 'danger',
+                        });
+                      } finally {
+                        setRestoringEmp(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-emerald-400 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    {restoringEmp ? 'Đang chuyển...' : 'Chuyển về trạng thái trước đó'}
+                  </button>
+                )}
                 <Link
                   href={`/employees/${selectedEmp.id}`}
                   className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
