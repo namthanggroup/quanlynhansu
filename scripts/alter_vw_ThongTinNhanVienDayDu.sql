@@ -39,6 +39,10 @@ SELECT
     cn.diaChi                   AS [DiaChiNoiLamViec],
     pb.ten                      AS [PhongBan],
     cv.ten                      AS [ChucVu],
+    vt.ten                      AS [ViTriCongViec],
+    nv.khoiNhanSu               AS [KhoiNhanSu],
+    nv.khoiNhanSuChiTiet        AS [KhoiNhanSuChiTiet],
+    nv.khuVucCongTac            AS [KhuVucCongTac],
     ql.maNhanVien               AS [MaQuanLy],
     ql.hoTen                    AS [NguoiQuanLy],
 
@@ -90,13 +94,8 @@ SELECT
     -- ID từ bảng danhMuc
     pb.id                       AS [IdPhongBan],
     cv.id                       AS [IdChucVu],
-    lhd.id                      AS [IdLoaiHopDong],
-
-    -- Cột mở rộng: Vị trí công việc, Khối nhân sự chi tiết & Khu vực công tác
-    vt.ten                      AS [ViTriCongViec],
-    nv.khoiNhanSuChiTiet        AS [KhoiNhanSuChiTiet],
-    nv.khuVucCongTac            AS [KhuVucCongTac],
-    vt.id                       AS [IdViTriCongViec]
+    vt.id                       AS [IdViTriCongViec],
+    lhd.id                      AS [IdLoaiHopDong]
 
 FROM dbo.nhanVien AS nv
 
@@ -148,4 +147,3 @@ OUTER APPLY (
 LEFT JOIN dbo.danhMuc AS lhd
     ON lhd.id = hd.idLoai
    AND lhd.loai IN (N'LOẠI HỢP ĐỒNG', 'CONTRACT_TYPE');
-
