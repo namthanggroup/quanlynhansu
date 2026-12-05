@@ -6,7 +6,7 @@ import { getOrSetServerCache, bumpServerCacheVersion } from '@/lib/server-cache'
 import { Prisma } from '@prisma/client';
 import { writeAuditLog } from '@/lib/audit-log';
 import { formatPersonName } from '@/lib/date-format';
-import { deriveBaseStaffGroup } from '@/lib/db-value-map';
+import { deriveBaseStaffGroup, normalizeStaffGroupToCode } from '@/lib/db-value-map';
 import { syncExpiredContracts } from '@/lib/contract-expiry';
 
 async function resolveCompanyId(payload: ReturnType<typeof verifyToken>) {
@@ -134,6 +134,8 @@ export async function GET(req: Request) {
     const nextCodeOnly = searchParams.get('nextCode') === 'true';
     const checkCccd = searchParams.get('checkCccd')?.trim() || '';
     const excludeId = searchParams.get('excludeId')?.trim() || '';
+    const targetStaffGroupParam = searchParams.get('targetStaffGroup')?.trim() || '';
+    const targetStaffSubGroupParam = searchParams.get('targetStaffSubGroup')?.trim() || '';
     const branchId = searchParams.get('branchId');
     const staffGroup = searchParams.get('staffGroup') || 'DRIVER';
     const staffSubGroupParam = searchParams.get('staffSubGroup');
@@ -222,9 +224,18 @@ export async function GET(req: Request) {
         'HOÀN THÀNH XÁC NHẬN CÔNG NỢ',
       ]);
 
+      const targetBaseGroup =
+        targetStaffGroupParam || targetStaffSubGroupParam
+          ? deriveBaseStaffGroup(targetStaffSubGroupParam || null, targetStaffGroupParam || 'DRIVER')
+          : null;
+
       const matches = matchedEmployees.map((emp) => {
         const statusUpper = String(emp.status || '').trim().toUpperCase();
-        const isBlocking = !nonBlockingStatuses.has(statusUpper);
+        const empBaseGroup = normalizeStaffGroupToCode(emp.staffGroup, emp.employeeCode);
+        const isWorkingNow = !nonBlockingStatuses.has(statusUpper);
+        const isConcurrentOtherGroup =
+          isWorkingNow && Boolean(targetBaseGroup) && empBaseGroup !== targetBaseGroup;
+        const isBlocking = isWorkingNow && !isConcurrentOtherGroup;
         const offboardingHistories = emp.histories.filter((h) => h.type === 'OFFBOARDING');
         const latestOffboarding = offboardingHistories[offboardingHistories.length - 1] || null;
         const debtHistories = emp.histories.filter((h) => h.type === 'DEBT_CHECKING' || h.type === 'DEBT_CLEARED');
@@ -259,8 +270,29 @@ export async function GET(req: Request) {
           employeeCode: emp.employeeCode,
           fullName: emp.fullName,
           phone: emp.phone || '',
+          email: emp.email || '',
           dob: emp.dob || '',
-          staffGroup: emp.staffGroup || 'DRIVER',
+          gender: emp.gender || '',
+          ethnicity: emp.ethnicity || '',
+          religion: emp.religion || '',
+          nationality: emp.nationality || '',
+          maritalStatus: emp.maritalStatus || '',
+          addressPermanent: emp.addressPermanent || '',
+          addressCurrent: emp.addressCurrent || '',
+          cccdDate: emp.cccdDate || '',
+          cccdPlace: emp.cccdPlace || '',
+          cccdExpiry: emp.cccdExpiry || '',
+          driverLicenseNumber: emp.driverLicenseNumber || '',
+          driverLicenseClass: emp.driverLicenseClass || '',
+          driverLicenseDate: emp.driverLicenseDate || '',
+          driverLicenseExpiry: emp.driverLicenseExpiry || '',
+          driverLicensePlace: emp.driverLicensePlace || '',
+          educationLevel: emp.educationLevel || '',
+          trainingLevel: emp.trainingLevel || '',
+          trainingPlace: emp.trainingPlace || '',
+          graduationYear: emp.graduationYear ?? null,
+          graduationType: emp.graduationType || '',
+          staffGroup: empBaseGroup || 'DRIVER',
           staffSubGroup: emp.staffSubGroup || '',
           workArea: emp.workArea || '',
           companyName: emp.company?.name || '',
@@ -274,6 +306,7 @@ export async function GET(req: Request) {
           onboardingDate: emp.joinDate || '',
           status: emp.status,
           isBlocking,
+          isConcurrentOtherGroup,
           isResigned,
           isTerminated,
           isDebtStatus,
@@ -317,6 +350,7 @@ export async function GET(req: Request) {
       return NextResponse.json({
         cccdNumber: checkCccd,
         hasActiveBlocking: matches.some((m) => m.isBlocking),
+        hasConcurrentOtherGroup: matches.some((m) => m.isConcurrentOtherGroup),
         matches,
       });
     }
@@ -1130,7 +1164,7 @@ export async function POST(req: Request) {
 
     if (cccdNumber && typeof cccdNumber === 'string' && cccdNumber.trim()) {
       const trimmedCccd = cccdNumber.trim();
-      const existingActiveCCCD = await prisma.employee.findFirst({
+      const existingActiveList = await prisma.employee.findMany({
         where: {
           cccdNumber: trimmedCccd,
           status: {
@@ -1151,11 +1185,16 @@ export async function POST(req: Request) {
         },
       });
 
-      if (existingActiveCCCD) {
-        const compName = existingActiveCCCD.company?.name ? ` (thuộc ${existingActiveCCCD.company.name})` : '';
+      const sameGroupActive = existingActiveList.find(
+        (emp) => normalizeStaffGroupToCode(emp.staffGroup, emp.employeeCode) === finalStaffGroup
+      );
+
+      if (sameGroupActive) {
+        const compName = sameGroupActive.company?.name ? ` (thuộc ${sameGroupActive.company.name})` : '';
+        const groupLabel = finalStaffGroup === 'OFFICE' ? 'Khối Văn phòng' : 'Khối Lái xe';
         return NextResponse.json(
           {
-            error: `CẢNH BÁO TRÙNG CCCD: Số CCCD "${trimmedCccd}" đã được khai báo cho nhân viên ${existingActiveCCCD.fullName} [Mã NV: ${existingActiveCCCD.employeeCode}]${compName} đang làm việc. Không thể khai báo mới ngoại trừ trường hợp nhân viên cũ đang xác nhận công nợ hoặc đã nghỉ việc.`,
+            error: `CẢNH BÁO TRÙNG CCCD CÙNG KHỐI (${groupLabel}): Số CCCD "${trimmedCccd}" đã được khai báo cho nhân viên ${sameGroupActive.fullName} [Mã NV: ${sameGroupActive.employeeCode}]${compName} đang làm việc ở cùng ${groupLabel}. Hệ thống chỉ cho phép tạo thêm mã kiêm nhiệm khi khác khối nhân sự (Văn phòng ↔ Lái xe) hoặc khi hồ sơ cũ đang xác nhận công nợ / đã nghỉ việc.`,
           },
           { status: 400 }
         );

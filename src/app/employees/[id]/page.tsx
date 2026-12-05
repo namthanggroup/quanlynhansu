@@ -1647,10 +1647,13 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
       setEditCccdCheckData(null);
       return;
     }
+    const targetGroup = String(editData.staffGroup || employee?.staffGroup || 'DRIVER');
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(
-          `/api/employees?checkCccd=${encodeURIComponent(trimmed)}&excludeId=${encodeURIComponent(params.id)}`
+          `/api/employees?checkCccd=${encodeURIComponent(trimmed)}&excludeId=${encodeURIComponent(
+            params.id
+          )}&targetStaffGroup=${encodeURIComponent(targetGroup)}`
         );
         if (!res.ok) return;
         const data = await res.json();
@@ -1721,8 +1724,11 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
         editCccdCheckData && editCccdCheckData.cccdNumber === trimmedCccd ? editCccdCheckData : null;
       if (!currentCheck) {
         try {
+          const targetGroup = String(editData.staffGroup || employee?.staffGroup || 'DRIVER');
           const checkRes = await fetch(
-            `/api/employees?checkCccd=${encodeURIComponent(trimmedCccd)}&excludeId=${encodeURIComponent(params.id)}`
+            `/api/employees?checkCccd=${encodeURIComponent(trimmedCccd)}&excludeId=${encodeURIComponent(
+              params.id
+            )}&targetStaffGroup=${encodeURIComponent(targetGroup)}`
           );
           if (checkRes.ok) {
             const checkJson = await checkRes.json();

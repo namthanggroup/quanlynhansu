@@ -308,6 +308,36 @@ export default function EmployeesPage() {
     if (defaultBranchId) await fetchNextEmployeeCode(defaultBranchId, freshForm.staffGroup);
   };
 
+  const prefillOnboardingFromMatch = (match?: CccdHistoryMatch | null) => {
+    if (!match) return;
+    setFormData((prev) => ({
+      ...prev,
+      fullName: prev.fullName.trim() || match.fullName || '',
+      dob: prev.dob.trim() || match.dob || '',
+      gender: match.gender || prev.gender || 'Nam',
+      phone: prev.phone.trim() || match.phone || '',
+      email: prev.email.trim() || match.email || '',
+      ethnicity: prev.ethnicity.trim() || match.ethnicity || '',
+      religion: prev.religion.trim() || match.religion || '',
+      nationality: prev.nationality.trim() || match.nationality || '',
+      maritalStatus: prev.maritalStatus || match.maritalStatus || '',
+      addressPermanent: prev.addressPermanent.trim() || match.addressPermanent || '',
+      addressCurrent: prev.addressCurrent.trim() || match.addressCurrent || '',
+      cccdDate: prev.cccdDate.trim() || match.cccdDate || '',
+      cccdPlace: prev.cccdPlace.trim() || match.cccdPlace || '',
+      cccdExpiry: prev.cccdExpiry.trim() || match.cccdExpiry || '',
+      driverLicenseNumber: prev.driverLicenseNumber.trim() || match.driverLicenseNumber || '',
+      driverLicenseClass: prev.driverLicenseClass.trim() || match.driverLicenseClass || '',
+      driverLicenseDate: prev.driverLicenseDate.trim() || match.driverLicenseDate || '',
+      driverLicenseExpiry: prev.driverLicenseExpiry.trim() || match.driverLicenseExpiry || '',
+      educationLevel: prev.educationLevel.trim() || match.educationLevel || '',
+      trainingLevel: prev.trainingLevel.trim() || match.trainingLevel || '',
+      trainingPlace: prev.trainingPlace.trim() || match.trainingPlace || '',
+      graduationYear: prev.graduationYear || (match.graduationYear != null ? String(match.graduationYear) : ''),
+      graduationType: prev.graduationType.trim() || match.graduationType || '',
+    }));
+  };
+
   useEffect(() => {
     if (!showModal) return;
     const trimmed = formData.cccdNumber.trim();
@@ -315,14 +345,19 @@ export default function EmployeesPage() {
       setCccdCheckData(null);
       return;
     }
+    const ackKey = `${trimmed}:${formData.staffGroup}`;
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/employees?checkCccd=${encodeURIComponent(trimmed)}`);
+        const res = await fetch(
+          `/api/employees?checkCccd=${encodeURIComponent(trimmed)}&targetStaffGroup=${encodeURIComponent(
+            formData.staffGroup
+          )}`
+        );
         if (!res.ok) return;
         const data = await res.json();
         if (Array.isArray(data?.matches) && data.matches.length > 0) {
           setCccdCheckData(data);
-          if (acknowledgedCccd !== trimmed) {
+          if (acknowledgedCccd !== ackKey) {
             setShowCccdPopup(true);
           }
         } else {
@@ -331,7 +366,7 @@ export default function EmployeesPage() {
       } catch {}
     }, 350);
     return () => clearTimeout(timer);
-  }, [formData.cccdNumber, showModal, acknowledgedCccd]);
+  }, [formData.cccdNumber, formData.staffGroup, showModal, acknowledgedCccd]);
 
   const fetchNextEmployeeCode = async (branchId: string, staffGroup: string = formData.staffGroup) => {
     if (!branchId) {
@@ -443,18 +478,23 @@ export default function EmployeesPage() {
     }
 
     const trimmedCccd = formData.cccdNumber.trim();
-    let currentCheck = cccdCheckData && cccdCheckData.cccdNumber === trimmedCccd ? cccdCheckData : null;
-    if (!currentCheck) {
-      try {
-        const checkRes = await fetch(`/api/employees?checkCccd=${encodeURIComponent(trimmedCccd)}`);
-        if (checkRes.ok) {
-          const checkJson = await checkRes.json();
-          if (Array.isArray(checkJson?.matches) && checkJson.matches.length > 0) {
-            currentCheck = checkJson;
-            setCccdCheckData(checkJson);
-          }
+    const ackKey = `${trimmedCccd}:${formData.staffGroup}`;
+    let currentCheck = null as typeof cccdCheckData;
+    try {
+      const checkRes = await fetch(
+        `/api/employees?checkCccd=${encodeURIComponent(trimmedCccd)}&targetStaffGroup=${encodeURIComponent(
+          formData.staffGroup
+        )}`
+      );
+      if (checkRes.ok) {
+        const checkJson = await checkRes.json();
+        if (Array.isArray(checkJson?.matches) && checkJson.matches.length > 0) {
+          currentCheck = checkJson;
+          setCccdCheckData(checkJson);
         }
-      } catch {}
+      }
+    } catch {
+      currentCheck = cccdCheckData && cccdCheckData.cccdNumber === trimmedCccd ? cccdCheckData : null;
     }
 
     if (currentCheck && currentCheck.matches.length > 0) {
@@ -462,7 +502,7 @@ export default function EmployeesPage() {
         setShowCccdPopup(true);
         return;
       }
-      if (acknowledgedCccd !== trimmedCccd) {
+      if (acknowledgedCccd !== ackKey) {
         setPendingSubmitAfterConfirm(true);
         setShowCccdPopup(true);
         return;
@@ -1631,14 +1671,15 @@ export default function EmployeesPage() {
           setShowCccdPopup(false);
           setPendingSubmitAfterConfirm(false);
           if (cccdCheckData?.cccdNumber && !cccdCheckData.hasActiveBlocking) {
-            setAcknowledgedCccd(cccdCheckData.cccdNumber);
+            setAcknowledgedCccd(`${cccdCheckData.cccdNumber}:${formData.staffGroup}`);
           }
         }}
         onConfirmContinue={
           cccdCheckData && !cccdCheckData.hasActiveBlocking
             ? async () => {
                 const confirmedNum = cccdCheckData.cccdNumber;
-                setAcknowledgedCccd(confirmedNum);
+                setAcknowledgedCccd(`${confirmedNum}:${formData.staffGroup}`);
+                prefillOnboardingFromMatch(cccdCheckData.matches[0]);
                 setShowCccdPopup(false);
                 if (pendingSubmitAfterConfirm) {
                   setPendingSubmitAfterConfirm(false);

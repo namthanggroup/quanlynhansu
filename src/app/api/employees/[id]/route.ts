@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { writeAuditLog } from '@/lib/audit-log';
 import { formatPersonName, formatVNDate } from '@/lib/date-format';
 import { bumpServerCacheVersion } from '@/lib/server-cache';
-import { deriveBaseStaffGroup } from '@/lib/db-value-map';
+import { deriveBaseStaffGroup, normalizeStaffGroupToCode } from '@/lib/db-value-map';
 import { resolveEffectiveContractStatus, syncExpiredContracts } from '@/lib/contract-expiry';
 
 function getRestoredStatusLabel(status: string): string {
@@ -942,6 +942,41 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
           ? newWorkArea.trim()
           : employee.workArea || null;
 
+      if (employee.cccdNumber && employee.cccdNumber.trim()) {
+        const trimmedCccd = employee.cccdNumber.trim();
+        const existingActiveList = await prisma.employee.findMany({
+          where: {
+            cccdNumber: trimmedCccd,
+            id: { not: params.id },
+            status: {
+              notIn: [
+                'RESIGNED',
+                'TERMINATED',
+                'NGHỈ VIỆC',
+                'DEBT_CHECKING',
+                'DEBT_CLEARED',
+                'PENDING_DEBT',
+                'ĐANG XÁC NHẬN CÔNG NỢ',
+                'HOÀN THÀNH XÁC NHẬN CÔNG NỢ',
+              ],
+            },
+          },
+          include: { company: true },
+        });
+        const sameGroupActive = existingActiveList.find(
+          (emp) => normalizeStaffGroupToCode(emp.staffGroup, emp.employeeCode) === resolvedStaffGroup
+        );
+        if (sameGroupActive) {
+          const groupLabel = resolvedStaffGroup === 'OFFICE' ? 'Khối Văn phòng' : 'Khối Lái xe';
+          return NextResponse.json(
+            {
+              error: `Không thể điều chuyển sang ${groupLabel}: Nhân sự này đã có một mã đang làm việc ở ${groupLabel} [${sameGroupActive.employeeCode} - ${sameGroupActive.fullName}].`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+
       const updated = await prisma.$transaction(async (tx) => {
         await tx.contract.updateMany({
           where: { employeeId: params.id, status: 'ACTIVE' },
@@ -1108,9 +1143,18 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
       updateData.graduationYear = year;
     }
 
-    if ('cccdNumber' in updateData && typeof updateData.cccdNumber === 'string' && updateData.cccdNumber.trim()) {
-      const trimmedCccd = updateData.cccdNumber.trim();
-      const existingActiveCCCD = await prisma.employee.findFirst({
+    const effectiveCccd = (
+      'cccdNumber' in updateData ? updateData.cccdNumber : employee.cccdNumber
+    ) as string | null;
+
+    if (
+      ('cccdNumber' in updateData || 'staffGroup' in updateData || 'staffSubGroup' in updateData) &&
+      typeof effectiveCccd === 'string' &&
+      effectiveCccd.trim()
+    ) {
+      const trimmedCccd = effectiveCccd.trim();
+      const targetBaseGroup = normalizeStaffGroupToCode(effectiveStaffGroup, (updateData.employeeCode as string) || employee.employeeCode);
+      const existingActiveList = await prisma.employee.findMany({
         where: {
           cccdNumber: trimmedCccd,
           id: { not: params.id },
@@ -1132,11 +1176,16 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
         },
       });
 
-      if (existingActiveCCCD) {
-        const compName = existingActiveCCCD.company?.name ? ` (thuộc ${existingActiveCCCD.company.name})` : '';
+      const sameGroupActive = existingActiveList.find(
+        (emp) => normalizeStaffGroupToCode(emp.staffGroup, emp.employeeCode) === targetBaseGroup
+      );
+
+      if (sameGroupActive) {
+        const compName = sameGroupActive.company?.name ? ` (thuộc ${sameGroupActive.company.name})` : '';
+        const groupLabel = targetBaseGroup === 'OFFICE' ? 'Khối Văn phòng' : 'Khối Lái xe';
         return NextResponse.json(
           {
-            error: `CẢNH BÁO TRÙNG CCCD: Số CCCD "${trimmedCccd}" đã được khai báo cho nhân viên ${existingActiveCCCD.fullName} [Mã NV: ${existingActiveCCCD.employeeCode}]${compName} đang làm việc. Không thể lưu thay đổi ngoại trừ trường hợp nhân viên cũ đang xác nhận công nợ hoặc đã nghỉ việc.`,
+            error: `CẢNH BÁO TRÙNG CCCD CÙNG KHỐI (${groupLabel}): Số CCCD "${trimmedCccd}" đã được khai báo cho nhân viên ${sameGroupActive.fullName} [Mã NV: ${sameGroupActive.employeeCode}]${compName} đang làm việc ở cùng ${groupLabel}. Không thể lưu trùng khối nhân sự.`,
           },
           { status: 400 }
         );

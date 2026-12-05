@@ -23,7 +23,28 @@ export interface CccdHistoryMatch {
   employeeCode: string;
   fullName: string;
   phone: string;
+  email?: string;
   dob: string;
+  gender?: string;
+  ethnicity?: string;
+  religion?: string;
+  nationality?: string;
+  maritalStatus?: string;
+  addressPermanent?: string;
+  addressCurrent?: string;
+  cccdDate?: string;
+  cccdPlace?: string;
+  cccdExpiry?: string;
+  driverLicenseNumber?: string;
+  driverLicenseClass?: string;
+  driverLicenseDate?: string;
+  driverLicenseExpiry?: string;
+  driverLicensePlace?: string;
+  educationLevel?: string;
+  trainingLevel?: string;
+  trainingPlace?: string;
+  graduationYear?: number | string | null;
+  graduationType?: string;
   staffGroup: string;
   staffSubGroup?: string;
   workArea?: string;
@@ -38,6 +59,7 @@ export interface CccdHistoryMatch {
   onboardingDate: string;
   status: string;
   isBlocking: boolean;
+  isConcurrentOtherGroup?: boolean;
   isResigned: boolean;
   isTerminated: boolean;
   isDebtStatus: boolean;
@@ -276,15 +298,27 @@ export default function CccdHistoryPopupModal({
                       )}
                     </div>
                   </div>
+                ) : item.isConcurrentOtherGroup ? (
+                  <div className="rounded-xl border border-emerald-300 bg-emerald-50/90 p-3.5 flex items-start gap-3">
+                    <UserCheck className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                    <div className="space-y-1 text-xs sm:text-sm flex-1">
+                      <div className="font-bold text-emerald-900 uppercase tracking-wide">
+                        Trạng thái: ĐANG LÀM VIỆC KHÁC KHỐI ({formatStaffSubGroupLabel(item.staffSubGroup, item.staffGroup)}) — CHO PHÉP TẠO MÃ KIÊM NHIỆM
+                      </div>
+                      <div className="text-emerald-800 font-medium">
+                        Nhân sự này hiện đang làm việc ở khối còn lại ({item.staffGroup === 'OFFICE' ? 'Văn phòng' : 'Lái xe'}). Hệ thống cho phép tạo thêm mã kiêm nhiệm khác khối (Văn phòng ↔ Lái xe) — bấm nút xác nhận bên dưới để tự động điền thông tin cá nhân và tiếp tục.
+                      </div>
+                    </div>
+                  </div>
                 ) : (
                   <div className="rounded-xl border border-red-300 bg-red-50 p-3.5 flex items-start gap-3">
                     <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                     <div className="space-y-1 text-xs sm:text-sm flex-1">
                       <div className="font-bold text-red-800 uppercase tracking-wide">
-                        Trạng thái: ĐANG LÀM VIỆC ({item.status})
+                        Trạng thái: ĐANG LÀM VIỆC CÙNG KHỐI ({formatStaffSubGroupLabel(item.staffSubGroup, item.staffGroup)})
                       </div>
                       <div className="text-red-700 font-medium">
-                        Nhân viên này hiện vẫn đang làm việc trên hệ thống. Không thể tạo mới trùng số CCCD trừ khi hồ sơ cũ chuyển sang Đang xác nhận công nợ hoặc Đã nghỉ việc.
+                        Nhân viên này hiện đang làm việc ở cùng khối nhân sự ({item.staffGroup === 'OFFICE' ? 'Văn phòng' : 'Lái xe'}). Không thể tạo trùng 2 mã cùng khối — nếu tạo hồ sơ kiêm nhiệm (Văn phòng ↔ Lái xe), vui lòng đóng cửa sổ này và chọn Khối nhân sự còn lại ở Thẻ 1 trước.
                       </div>
                     </div>
                   </div>
@@ -406,7 +440,11 @@ export default function CccdHistoryPopupModal({
           <div className="text-xs text-slate-600">
             {hasActiveBlocking ? (
               <span className="text-red-600 font-semibold">
-                * Không thể tiếp tục tạo mới do có hồ sơ trùng CCCD đang trong trạng thái làm việc.
+                * Không thể tiếp tục tạo mới do đã có hồ sơ đang làm việc ở cùng khối nhân sự (nếu kiêm nhiệm Văn phòng ↔ Lái xe, hãy chọn Khối nhân sự khác ở Thẻ 1).
+              </span>
+            ) : matches.some((m) => m.isConcurrentOtherGroup) ? (
+              <span className="text-emerald-700 font-semibold">
+                * Đủ điều kiện tạo hồ sơ Kiêm nhiệm khác khối (Văn phòng ↔ Lái xe) — bấm xác nhận để điền thông tin &amp; tiếp tục.
               </span>
             ) : (
               <span className="text-emerald-700 font-semibold">
@@ -429,7 +467,11 @@ export default function CccdHistoryPopupModal({
                 className="px-4 py-2 rounded-lg bg-[#8BC34A] hover:bg-[#7cb342] text-slate-950 text-xs sm:text-sm font-bold shadow-xs flex items-center gap-1.5 transition cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Đã xem lịch sử — Tiếp tục khai báo</span>
+                <span>
+                  {matches.some((m) => m.isConcurrentOtherGroup)
+                    ? 'Xác nhận Kiêm nhiệm — Điền thông tin & Tiếp tục'
+                    : 'Đã xem lịch sử — Tiếp tục khai báo'}
+                </span>
               </button>
             )}
           </div>
