@@ -13,7 +13,7 @@ import {
   formatStaffSubGroupLabel,
   getDepartmentsForStaffSubGroup,
 } from '@/lib/db-value-map';
-import { ArrowLeft, User, FileText, HardDrive, Shirt, ShieldCheck, Clock, AlertTriangle, Pencil, ArrowRightLeft, Paperclip, Plus, Download, Trash2, Eye, ExternalLink, ChevronRight, TrendingUp, History, RotateCcw, Printer, X, Lock } from 'lucide-react';
+import { ArrowLeft, User, FileText, HardDrive, Shirt, ShieldCheck, Clock, AlertTriangle, Pencil, ArrowRightLeft, Paperclip, Plus, Download, Trash2, Eye, ExternalLink, ChevronRight, TrendingUp, History, RotateCcw, Printer, X, Lock, Building2 } from 'lucide-react';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import DateInput from '@/components/ui/DateInput';
 import CccdHistoryPopupModal, { CccdHistoryMatch } from '@/components/CccdHistoryPopupModal';
@@ -138,6 +138,7 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
   const [transferData, setTransferData] = useState({
     effectiveDate: new Date().toISOString().split('T')[0],
     type: 'TRANSFER',
+    newBranchId: '',
     staffSubGroup: '',
     newDeptId: '',
     newPositionId: '',
@@ -1350,6 +1351,7 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
     setTransferData({
       effectiveDate: new Date().toISOString().split('T')[0],
       type: 'TRANSFER',
+      newBranchId: employee.branchId || '',
       staffSubGroup:
         employee.staffSubGroup ||
         (employee.staffGroup === 'OFFICE' ? 'VĂN PHÒNG TAXI ĐIỆN' : 'LÁI XE TAXI ĐIỆN'),
@@ -1595,6 +1597,7 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
     const data: Record<string, any> = {};
     for (const [field] of editFields) data[field] = employee[field] ?? '';
     for (const field of [
+      'branchId',
       'staffGroup',
       'staffSubGroup',
       'departmentId',
@@ -1974,6 +1977,12 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
               <strong className="text-[#2E7D32]">
                 {formatStaffSubGroupLabel(employee.staffSubGroup, employee.staffGroup)}
               </strong>{' '}
+              | Chi nhánh công tác:{' '}
+              <strong className="text-[#2E7D32]">
+                {employee.branch?.name
+                  ? `${employee.branch.name}${employee.branch.code ? ` (${employee.branch.code})` : ''}`
+                  : 'Chưa phân chi nhánh'}
+              </strong>{' '}
               | Khu vực: <strong className="text-slate-700">{employee.workArea || 'Chưa cập nhật'}</strong> | Phòng ban:{' '}
               <strong className="text-slate-700">{employee.departmentName || 'Chưa phân bổ'}</strong> | Chức vụ:{' '}
               <strong className="text-slate-700">{employee.positionName || '-'}</strong>
@@ -2063,6 +2072,19 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                 <span className="text-slate-400">Khối nhân sự:</span>{' '}
                 <strong className="text-[#2E7D32]">
                   {formatStaffSubGroupLabel(employee.staffSubGroup, employee.staffGroup)}
+                </strong>
+              </div>
+              <div>
+                <span className="text-slate-400">Đơn vị / Công ty:</span>{' '}
+                <strong className="text-slate-800">{employee.company?.name || '-'}</strong>
+              </div>
+              <div>
+                <span className="text-slate-400">Chi nhánh công tác:</span>{' '}
+                <strong className="inline-flex items-center gap-1 bg-[#F1F8E9] text-[#2E7D32] border border-[#C5E1A5] px-2 py-0.5 rounded-md text-xs align-middle">
+                  <Building2 className="w-3.5 h-3.5 shrink-0" />
+                  {employee.branch?.name
+                    ? `${employee.branch.name}${employee.branch.code ? ` (${employee.branch.code})` : ''}`
+                    : 'Chưa phân chi nhánh'}
                 </strong>
               </div>
               <div>
@@ -3069,6 +3091,37 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                   />
                 </div>
 
+                {Array.isArray(employee.company?.branches) && employee.company.branches.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Chi nhánh công tác
+                    </label>
+                    <SearchableSelect
+                      value={transferData.newBranchId}
+                      onChange={(val) => {
+                        const selectedBr = employee.company.branches.find((b: any) => b.id === val);
+                        const oldBr = employee.company.branches.find((b: any) => b.id === transferData.newBranchId);
+                        const shouldAutoSyncArea =
+                          selectedBr &&
+                          (!transferData.newWorkArea ||
+                            transferData.newWorkArea === oldBr?.name ||
+                            transferData.newWorkArea === employee.branch?.name);
+                        setTransferData({
+                          ...transferData,
+                          newBranchId: val,
+                          ...(shouldAutoSyncArea ? { newWorkArea: selectedBr.name } : {}),
+                        });
+                      }}
+                      placeholder="-- Chọn Chi nhánh công tác --"
+                      options={employee.company.branches.map((b: any) => ({
+                        value: b.id,
+                        label: `CN ${b.name}`,
+                        subLabel: b.code,
+                      }))}
+                    />
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Khối nhân sự</label>
@@ -3851,7 +3904,7 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-700">Khối nhân sự *</label>
                     <SearchableSelect
@@ -3914,6 +3967,30 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                       options={STAFF_SUB_GROUP_OPTIONS.map((opt) => ({
                         value: opt.value,
                         label: opt.label,
+                      }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Chi nhánh công tác
+                    </label>
+                    <SearchableSelect
+                      value={editData.branchId ?? ''}
+                      disabled={!isSystemAdminUser}
+                      onChange={(val) => {
+                        if (!isSystemAdminUser) return;
+                        setEditData({ ...editData, branchId: val });
+                      }}
+                      placeholder="-- Chọn Chi nhánh --"
+                      options={(Array.isArray(employee.company?.branches)
+                        ? employee.company.branches
+                        : employee.branch
+                        ? [employee.branch]
+                        : []
+                      ).map((b: any) => ({
+                        value: b.id,
+                        label: `CN ${b.name}`,
+                        subLabel: b.code,
                       }))}
                     />
                   </div>

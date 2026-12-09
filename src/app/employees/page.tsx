@@ -19,7 +19,7 @@ import {
   formatStaffSubGroupLabel,
   getDepartmentsForStaffSubGroup,
 } from '@/lib/db-value-map';
-import { Users, Plus, Search, Download, Upload, Eye, AlertCircle, FileSpreadsheet, ShieldAlert, FileText, Clock, History, MapPin, ChevronDown } from 'lucide-react';
+import { Users, Plus, Search, Download, Upload, Eye, AlertCircle, FileSpreadsheet, ShieldAlert, FileText, Clock, History, MapPin, ChevronDown, Building2 } from 'lucide-react';
 
 const CCCD_ISSUED_BY_OPTIONS = [
   {
@@ -793,10 +793,16 @@ export default function EmployeesPage() {
                           </span>
                         )}
                       </div>
+                      {emp.branchName ? (
+                        <div className="text-[11px] font-semibold text-[#2E7D32] mt-1 flex items-center gap-1">
+                          <Building2 className="w-3 h-3 text-[#2E7D32] shrink-0" />
+                          <span>CN: {emp.branchName}</span>
+                        </div>
+                      ) : null}
                       {emp.workArea ? (
-                        <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
+                        <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
                           <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span>{emp.workArea}</span>
+                          <span>KV: {emp.workArea}</span>
                         </div>
                       ) : null}
                     </td>

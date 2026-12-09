@@ -119,7 +119,14 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     const employee = await prisma.employee.findUnique({
       where: { id: params.id },
       include: {
-        company: true,
+        company: {
+          include: {
+            branches: {
+              select: { id: true, code: true, name: true },
+              orderBy: { name: 'asc' },
+            },
+          },
+        },
         branch: true,
         contracts: true,
         histories: true,
@@ -889,6 +896,7 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
       const {
         effectiveDate,
         type,
+        newBranchId,
         newDeptId,
         newPositionId,
         newJobTitleId,
@@ -899,6 +907,23 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
       } = body;
       if (!effectiveDate) {
         return NextResponse.json({ error: 'Vui lòng chọn ngày hiệu lực điều chuyển' }, { status: 400 });
+      }
+
+      let resolvedBranchId = employee.branchId || null;
+      let branchChangeNote = '';
+      if (typeof newBranchId === 'string' && newBranchId.trim() && newBranchId.trim() !== employee.branchId) {
+        const targetBranch = await prisma.branch.findUnique({
+          where: { id: newBranchId.trim() },
+          select: { id: true, name: true, code: true, companyId: true },
+        });
+        if (!targetBranch || targetBranch.companyId !== employee.companyId) {
+          return NextResponse.json(
+            { error: 'Chi nhánh điều chuyển không hợp lệ hoặc không thuộc cùng công ty' },
+            { status: 400 }
+          );
+        }
+        resolvedBranchId = targetBranch.id;
+        branchChangeNote = `Chuyển chi nhánh sang CN ${targetBranch.name} (${targetBranch.code})`;
       }
 
       let resolvedDeptId = newDeptId !== undefined ? newDeptId || null : employee.departmentId || null;
@@ -990,6 +1015,7 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
         const res = await tx.employee.update({
           where: { id: params.id },
           data: {
+            branchId: resolvedBranchId,
             staffGroup: resolvedStaffGroup,
             ...(normalizedSubGroup !== undefined ? { staffSubGroup: normalizedSubGroup } : {}),
             departmentId: resolvedDeptId,
@@ -999,6 +1025,15 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
             status: 'NO_CONTRACT',
           },
         });
+
+        const baseTransferNote = notes?.trim()
+          ? notes.trim()
+          : type === 'PROMOTION'
+          ? 'Bổ nhiệm / Thăng chức vị trí mới'
+          : 'Điều chuyển công tác / phòng ban mới';
+        const combinedTransferNote = branchChangeNote
+          ? `${baseTransferNote} (${branchChangeNote})`
+          : baseTransferNote;
 
         await tx.employmentHistory.create({
           data: {
@@ -1012,11 +1047,7 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
             newPositionId: newPositionId || null,
             oldJobTitleId: employee.jobTitleId || null,
             newJobTitleId: resolvedJobTitleId,
-            notes: notes?.trim()
-              ? notes.trim()
-              : type === 'PROMOTION'
-              ? 'Bổ nhiệm / Thăng chức vị trí mới'
-              : 'Điều chuyển công tác / phòng ban mới',
+            notes: combinedTransferNote,
           },
         });
 
