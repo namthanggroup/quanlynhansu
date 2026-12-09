@@ -10,6 +10,7 @@ import {
   Briefcase,
   FolderTree,
   Users,
+  UserPlus,
   FileSignature,
   Shirt,
   ArrowRightLeft,
@@ -39,6 +40,7 @@ export interface NavItem {
   icon: React.ElementType;
   subUserAllowed?: boolean;
   systemAdminOnly?: boolean;
+  marketingAllowed?: boolean;
 }
 
 export interface NavGroup {
@@ -60,6 +62,7 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'hr',
     label: 'Quản lý Nhân sự',
     items: [
+      { name: 'Ứng cử viên', subtitle: 'Nguồn Marketing & tỉ lệ nộp HS', href: '/candidates', icon: UserPlus, subUserAllowed: true, marketingAllowed: true },
       { name: 'Hồ sơ nhân viên', subtitle: 'Lái xe & nhân sự văn phòng', href: '/employees', icon: Users, subUserAllowed: true },
       { name: 'Nhân viên đã nghỉ việc', subtitle: 'Công nợ & quyết định nghỉ', href: '/resigned-employees', icon: UserMinus, subUserAllowed: true },
       { name: 'Bảo hiểm xã hội', subtitle: 'Sổ BHXH & lịch sử biến động', href: '/social-insurance', icon: ShieldCheck, subUserAllowed: true },
@@ -147,8 +150,12 @@ export default function Sidebar({
 
   const isDirector =
     !isSystemAdmin && (roleInCompany === 'DIRECTOR' || roleInCompany === 'SUPERVISORY_BOARD');
+  const isMarketing = !isSystemAdmin && roleInCompany === 'MARKETING';
 
   const isItemVisible = (item: NavItem) => {
+    if (isMarketing) {
+      return Boolean(item.marketingAllowed);
+    }
     if (
       isDirector &&
       (item.href === '/contracts' ||

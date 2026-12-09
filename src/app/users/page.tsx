@@ -41,6 +41,7 @@ const roleOptions = [
   ['SYSTEM_ADMIN', 'Quản trị hệ thống (Thấy tất cả khu vực)'],
   ['SUPERVISORY_BOARD', 'Ban kiểm soát (Chỉ xem nhiều công ty — Không thao tác & ẩn HĐ)'],
   ['DIRECTOR', 'Giám đốc (Chỉ xem — Không thao tác & ẩn HĐ)'],
+  ['MARKETING', 'Marketing (Chỉ truy cập Ứng cử viên — Chọn mọi đơn vị)'],
   ['COMPANY_ADMIN', 'Quản trị công ty'],
   ['HR', 'Nhân sự (HR)'],
   ['DEPT_MANAGER', 'Quản lý phòng'],
@@ -926,6 +927,15 @@ export default function UsersPage() {
                       <td className="px-4 py-3 text-[#475569]">
                         {user.isSystemAdmin ? (
                           <span className="font-semibold text-[#2E7D32]">Toàn hệ thống Tập đoàn</span>
+                        ) : assignment?.role === 'MARKETING' ? (
+                          <div>
+                            <div className="font-semibold text-[#2E7D32]">
+                              Toàn Tập đoàn (Tất cả công ty &amp; chi nhánh)
+                            </div>
+                            <div className="text-[11px] text-[#64748B] mt-0.5">
+                              Chỉ được truy cập phân hệ Ứng cử viên
+                            </div>
+                          </div>
                         ) : Array.isArray(user.companyRoles) && user.companyRoles.length > 1 ? (
                           <div>
                             <div className="font-semibold text-[#0F172A]">
@@ -1412,6 +1422,13 @@ export default function UsersPage() {
                     : `Đã chọn ${form.companyIds.length} / ${companies.length} công ty`}
                 </div>
               </div>
+            ) : form.role === 'MARKETING' ? (
+              <div>
+                <label className="block font-semibold text-[#1F2937] mb-1">Phạm vi phân quyền</label>
+                <div className="h-9 px-3 rounded-md bg-[#F1F8E9] border border-[#C5E1A5] text-[#2E7D32] font-bold flex items-center text-xs">
+                  Toàn Tập đoàn — Chỉ truy cập phân hệ Ứng cử viên
+                </div>
+              </div>
             ) : (
               <div>
                 <label className="block font-semibold text-[#1F2937] mb-1">
@@ -1521,7 +1538,7 @@ export default function UsersPage() {
           )}
 
           {(() => {
-            if (form.role === 'SYSTEM_ADMIN' || form.role === 'SUPERVISORY_BOARD') return null;
+            if (form.role === 'SYSTEM_ADMIN' || form.role === 'SUPERVISORY_BOARD' || form.role === 'MARKETING') return null;
             const selectedCompany = companies.find((c) => c.id === form.companyId);
             const compBranches: any[] = Array.isArray(selectedCompany?.branches) ? selectedCompany.branches : [];
             if (compBranches.length <= 1) return null;

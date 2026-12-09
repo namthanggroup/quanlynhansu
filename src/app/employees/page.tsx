@@ -308,6 +308,50 @@ export default function EmployeesPage() {
     if (defaultBranchId) await fetchNextEmployeeCode(defaultBranchId, freshForm.staffGroup);
   };
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || isDirector || branches.length === 0) return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('prefillCandidate') !== '1') return;
+
+    const candName = (sp.get('fullName') || '').trim();
+    const candPhone = (sp.get('phone') || '').trim();
+    const candBranchId = (sp.get('branchId') || '').trim();
+    const candWorkArea = (sp.get('workArea') || '').trim();
+
+    window.history.replaceState({}, '', '/employees');
+
+    const validBranch = branches.find((b) => b.id === candBranchId);
+    const targetBranchId = validBranch
+      ? validBranch.id
+      : branches.length === 1
+      ? branches[0].id
+      : selectedBranch || '';
+
+    const freshForm = createEmptyOnboardingForm(targetBranchId);
+    const defaultAllowedDepts = getDepartmentsForStaffSubGroup(departments, freshForm.staffSubGroup);
+    const autoDeptId = defaultAllowedDepts.length === 1 ? defaultAllowedDepts[0].id : '';
+    const cascaded = resolveDeptCascade(autoDeptId);
+
+    setFormError('');
+    setActiveModalTab('JOB');
+    setCccdCheckData(null);
+    setShowCccdPopup(false);
+    setAcknowledgedCccd('');
+    setPendingSubmitAfterConfirm(false);
+    setFormData({
+      ...freshForm,
+      ...cascaded,
+      fullName: candName,
+      phone: candPhone,
+      workArea: candWorkArea || validBranch?.name || freshForm.workArea,
+    });
+    setNextEmployeeCode(targetBranchId ? 'Đang tạo mã...' : 'Chọn chi nhánh để tạo mã');
+    setShowModal(true);
+    if (targetBranchId) {
+      fetchNextEmployeeCode(targetBranchId, freshForm.staffGroup);
+    }
+  }, [branches, departments, isDirector]);
+
   const prefillOnboardingFromMatch = (match?: CccdHistoryMatch | null) => {
     if (!match) return;
     setFormData((prev) => ({

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { verifyToken, isDirectorRole } from '@/lib/auth';
+import { verifyToken, isDirectorRole, isMarketingRole } from '@/lib/auth';
 import { COOKIE_DEVICE_BIND, validateActiveDeviceSession } from '@/lib/device-guard';
 
 const DIRECTOR_ALLOWED_POST_PATHS = new Set([
@@ -73,6 +73,33 @@ export async function proxy(request: NextRequest) {
     return redirectRes;
   }
 
+  if (isMarketingRole(payload)) {
+    if (pathname.startsWith('/api/')) {
+      const allowedMarketingApi =
+        pathname.startsWith('/api/auth/') ||
+        pathname === '/api/candidates' ||
+        pathname.startsWith('/api/candidates/') ||
+        (method === 'GET' && (pathname === '/api/companies' || pathname === '/api/branches'));
+      if (!allowedMarketingApi) {
+        return NextResponse.json(
+          { error: 'Tài khoản Marketing chỉ có quyền truy cập phân hệ Quản lý Ứng cử viên.' },
+          { status: 403 }
+        );
+      }
+      return NextResponse.next();
+    }
+
+    const allowedMarketingPages =
+      pathname === '/candidates' ||
+      pathname.startsWith('/candidates/') ||
+      pathname === '/login' ||
+      pathname === '/device-pending';
+    if (!allowedMarketingPages) {
+      return NextResponse.redirect(new URL('/candidates', request.url));
+    }
+    return NextResponse.next();
+  }
+
   if (!isDirectorRole(payload)) {
     return NextResponse.next();
   }
@@ -108,9 +135,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/api/:path*',
-    '/contracts/:path*',
-    '/contract-templates/:path*',
-    '/contract-variables/:path*',
+    '/((?!_next/static|_next/image|favicon.ico|images/|js/|logo-).*)',
   ],
 };

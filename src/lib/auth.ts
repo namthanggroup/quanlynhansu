@@ -34,6 +34,10 @@ export function isDirectorRole(payload: UserSessionPayload | null | undefined): 
   return Boolean(payload && !payload.isSystemAdmin && isReadOnlyNoContractRole(payload.roleInCompany));
 }
 
+export function isMarketingRole(payload: UserSessionPayload | null | undefined): boolean {
+  return Boolean(payload && !payload.isSystemAdmin && payload.roleInCompany === 'MARKETING');
+}
+
 export function getEffectiveCompanyId(payload: UserSessionPayload | null | undefined): string | null {
   if (!payload) return null;
   if (isSystemAdminAllScope(payload)) return 'ALL';

@@ -181,7 +181,9 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
   }, []);
 
   const fetchNavbarStats = (bypassCache = false) => {
-    if (user?.isSystemAdmin) {
+    if (!user) return;
+    if (!user.isSystemAdmin && user.roleInCompany === 'MARKETING') return;
+    if (user.isSystemAdmin) {
       fetch('/api/devices', { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .then((devData) => {
@@ -207,9 +209,10 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
   useEffect(() => {
     fetchNavbarStats(false);
-  }, [pathname, user?.isSystemAdmin]);
+  }, [pathname, user?.id, user?.isSystemAdmin, user?.roleInCompany]);
 
   useEffect(() => {
+    if (!user || (!user.isSystemAdmin && user.roleInCompany === 'MARKETING')) return;
     const handleRefresh = () => fetchNavbarStats(true);
     window.addEventListener('hrms:refresh-notifications', handleRefresh);
     window.addEventListener('focus', handleRefresh);
@@ -219,7 +222,7 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
       window.removeEventListener('focus', handleRefresh);
       window.clearInterval(pollTimer);
     };
-  }, [user?.isSystemAdmin]);
+  }, [user?.id, user?.isSystemAdmin, user?.roleInCompany]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -584,6 +587,9 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
           {/* Notifications */}
           {(() => {
+            if (user && !user.isSystemAdmin && user.roleInCompany === 'MARKETING') {
+              return null;
+            }
             const isDirector = Boolean(
               user &&
                 !user.isSystemAdmin &&
@@ -1222,7 +1228,11 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                     <div className="text-xs font-bold text-[#0F172A] leading-tight">{user.fullName}</div>
                     <div className="text-[11px] text-[#2E7D32] font-semibold flex items-center justify-end gap-1 mt-0.5">
                       <Shield className="w-3 h-3 text-[#2E7D32]" />
-                      {user.isSystemAdmin ? 'Quản trị hệ thống' : user.roleInCompany || 'Nhân sự'}
+                      {user.isSystemAdmin
+                        ? 'Quản trị hệ thống'
+                        : user.roleInCompany === 'MARKETING'
+                        ? 'Marketing (Ứng cử viên)'
+                        : user.roleInCompany || 'Nhân sự'}
                     </div>
                   </button>
                   <button

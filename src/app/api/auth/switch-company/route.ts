@@ -31,8 +31,12 @@ export async function POST(req: Request) {
           }),
         ]);
 
+    const isMarketingUser =
+      !payload.isSystemAdmin && userRoles.some((r) => r.role === 'MARKETING');
+
     const canViewAllCompanies = Boolean(
       payload.isSystemAdmin ||
+        isMarketingUser ||
         (userRoles.some((r) => r.role === 'SUPERVISORY_BOARD') &&
           totalCompaniesCount > 0 &&
           userRoles.length >= totalCompaniesCount)
@@ -58,7 +62,11 @@ export async function POST(req: Request) {
         activeCompanyId: 'ALL',
         activeBranchId: resolvedBranch ? resolvedBranch.id : null,
         explicitCompanyScope: Boolean(resolvedBranch),
-        roleInCompany: payload.isSystemAdmin ? 'SYSTEM_ADMIN' : 'SUPERVISORY_BOARD',
+        roleInCompany: payload.isSystemAdmin
+          ? 'SYSTEM_ADMIN'
+          : isMarketingUser
+          ? 'MARKETING'
+          : 'SUPERVISORY_BOARD',
         permissions: payload.permissions,
         deviceId: payload.deviceId,
         hwFingerprint: payload.hwFingerprint,

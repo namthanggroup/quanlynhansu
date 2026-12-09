@@ -41,7 +41,7 @@ export async function GET() {
           },
         },
       }),
-      payload.isSystemAdmin
+      payload.isSystemAdmin || payload.roleInCompany === 'MARKETING'
         ? prisma.company.findMany({
             select: {
               id: true,
@@ -65,19 +65,43 @@ export async function GET() {
       return NextResponse.json({ user: null }, { status: 401 });
     }
 
+    const isMarketingUser =
+      !user.isSystemAdmin && user.companyRoles.some((r) => r.role === 'MARKETING');
+
+    const fullCompaniesForMarketing =
+      isMarketingUser && !allCompanies
+        ? await prisma.company.findMany({
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              taxCode: true,
+              phone: true,
+              email: true,
+              branches: {
+                select: { id: true, code: true, name: true },
+                orderBy: { name: 'asc' },
+              },
+            },
+            orderBy: { name: 'asc' },
+          })
+        : allCompanies;
+
     const canViewAllCompanies = Boolean(
       user.isSystemAdmin ||
+        isMarketingUser ||
         (user.companyRoles.some((r) => r.role === 'SUPERVISORY_BOARD') &&
           totalCompaniesCount > 0 &&
           user.companyRoles.length >= totalCompaniesCount)
     );
 
-    const companies = user.isSystemAdmin
-      ? (allCompanies || []).map((c) => ({
-          ...c,
-          branches: c.branches || [],
-          allowAllBranches: true,
-        }))
+    const companies =
+      user.isSystemAdmin || isMarketingUser
+        ? (fullCompaniesForMarketing || []).map((c) => ({
+            ...c,
+            branches: c.branches || [],
+            allowAllBranches: true,
+          }))
       : user.companyRoles.map((r) => {
           const allowedBranchIds = parseAllowedBranchIds(r.permissions);
           const allCompanyBranches = r.company.branches || [];
@@ -136,6 +160,8 @@ export async function GET() {
 
     const currentRole = user.isSystemAdmin
       ? 'SYSTEM_ADMIN'
+      : isMarketingUser
+      ? 'MARKETING'
       : isAllScope && user.companyRoles.some((r) => r.role === 'SUPERVISORY_BOARD')
       ? 'SUPERVISORY_BOARD'
       : user.companyRoles.find((r) => r.companyId === activeCompany?.id)?.role ||

@@ -9,6 +9,7 @@ const allowedRoles = [
   'SYSTEM_ADMIN',
   'SUPERVISORY_BOARD',
   'DIRECTOR',
+  'MARKETING',
   'COMPANY_ADMIN',
   'HR',
   'DEPT_MANAGER',
@@ -69,18 +70,23 @@ export async function POST(request: Request) {
     const email = body.email?.trim().toLowerCase();
     const isTargetSystemAdmin = body.role === 'SYSTEM_ADMIN' || body.isSystemAdmin === true;
     const isTargetSupervisory = body.role === 'SUPERVISORY_BOARD';
+    const isTargetMarketing = body.role === 'MARKETING';
     if (!email || !body.fullName?.trim() || !body.password || !allowedRoles.includes(body.role)) {
       return NextResponse.json({ error: 'Vui lòng nhập đầy đủ họ tên, tên tài khoản, mật khẩu và vai trò' }, { status: 400 });
     }
-    if (!isTargetSystemAdmin && !isTargetSupervisory && !body.companyId) {
+    if (!isTargetSystemAdmin && !isTargetSupervisory && !isTargetMarketing && !body.companyId) {
       return NextResponse.json({ error: 'Vui lòng chọn công ty cho tài khoản' }, { status: 400 });
     }
     if (body.password.length < 6) return NextResponse.json({ error: 'Mật khẩu phải có ít nhất 6 ký tự' }, { status: 400 });
 
     let permissions: string | null = null;
     let supervisoryCompanyIds: string[] = [];
+    let marketingCompanyIds: string[] = [];
 
-    if (isTargetSupervisory) {
+    if (isTargetMarketing) {
+      const allDbCompanies = await prisma.company.findMany({ select: { id: true } });
+      marketingCompanyIds = allDbCompanies.map((c) => c.id);
+    } else if (isTargetSupervisory) {
       const allDbCompanies = await prisma.company.findMany({ select: { id: true } });
       if (body.allCompanies === true) {
         supervisoryCompanyIds = allDbCompanies.map((c) => c.id);
@@ -121,7 +127,17 @@ export async function POST(request: Request) {
         passwordHash: hashPassword(body.password),
         isSystemAdmin: isTargetSystemAdmin,
         maxDevices,
-        ...(isTargetSupervisory
+        ...(isTargetMarketing
+          ? {
+              companyRoles: {
+                create: marketingCompanyIds.map((cid) => ({
+                  companyId: cid,
+                  role: 'MARKETING',
+                  permissions: null,
+                })),
+              },
+            }
+          : isTargetSupervisory
           ? {
               companyRoles: {
                 create: supervisoryCompanyIds.map((cid) => ({
@@ -140,13 +156,21 @@ export async function POST(request: Request) {
     const { passwordHash: _passwordHash, totpSecret: _totpSecret, recoveryCode: _recoveryCode, ...safeUser } = user;
     writeAuditLog({
       userId: payload.userId,
-      companyId: isTargetSupervisory ? supervisoryCompanyIds[0] || null : body.companyId || null,
+      companyId: isTargetMarketing
+        ? marketingCompanyIds[0] || null
+        : isTargetSupervisory
+        ? supervisoryCompanyIds[0] || null
+        : body.companyId || null,
       action: 'CREATE',
       module: 'USER',
       recordId: user.id,
       details: {
         message: `Tạo tài khoản mới: ${user.fullName} (${user.email}) - Vai trò: ${body.role}${
-          isTargetSupervisory ? ` (${supervisoryCompanyIds.length} công ty)` : ''
+          isTargetMarketing
+            ? ' (Toàn Tập đoàn - Chỉ truy cập Ứng cử viên)'
+            : isTargetSupervisory
+            ? ` (${supervisoryCompanyIds.length} công ty)`
+            : ''
         }`,
         email: user.email,
         fullName: user.fullName,

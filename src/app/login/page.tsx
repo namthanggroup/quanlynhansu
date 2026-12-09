@@ -75,7 +75,7 @@ export default function LoginPage() {
         sessionStorage.setItem('hrms_logged_in', '1');
       }
       clearClientCache();
-      router.push('/');
+      router.push(data.redirectTo || '/');
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Lỗi kết nối hệ thống');

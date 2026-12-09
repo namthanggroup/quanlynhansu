@@ -6,6 +6,7 @@ export const APP_TO_DB_VALUE: Record<string, string> = {
   SYSTEM_ADMIN: 'QUẢN TRỊ HỆ THỐNG',
   DIRECTOR: 'GIÁM ĐỐC',
   SUPERVISORY_BOARD: 'BAN KIỂM SOÁT',
+  MARKETING: 'MARKETING',
   COMPANY_ADMIN: 'QUẢN TRỊ CÔNG TY',
   HR: 'NHÂN SỰ',
   DEPT_MANAGER: 'QUẢN LÝ PHÒNG BAN',
@@ -43,6 +44,10 @@ export const APP_TO_DB_VALUE: Record<string, string> = {
   DONE: 'HOÀN TẤT',
   ACCEPTED: 'ĐÃ TIẾP NHẬN',
   CANCELLED: 'ĐÃ HỦY',
+  CANDIDATE_PENDING: 'CHƯA NỘP HỒ SƠ',
+  CANDIDATE_CONTACTED: 'ĐÃ LIÊN HỆ / HẸN NỘP',
+  CANDIDATE_SUBMITTED: 'ĐÃ NỘP HỒ SƠ',
+  CANDIDATE_REJECTED: 'KHÔNG NỘP / TỪ CHỐI',
 
   PROMOTION: 'THĂNG CHỨC',
   TRANSFER: 'ĐIỀU CHUYỂN',
@@ -79,6 +84,7 @@ export const APP_TO_DB_VALUE: Record<string, string> = {
   SUSPEND: 'TẠM DỪNG',
 
   CONTRACT: 'HỢP ĐỒNG',
+  CANDIDATE: 'ỨNG CỬ VIÊN',
   CONTRACT_TEMPLATE: 'MẪU HỢP ĐỒNG',
   EMPLOYEE_DOCUMENT: 'HỒ SƠ NHÂN VIÊN',
   UNIFORM: 'ĐỒNG PHỤC',

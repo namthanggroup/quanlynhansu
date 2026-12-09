@@ -122,6 +122,7 @@ export async function POST(req: Request) {
 
       const response = NextResponse.json({
         success: true,
+        redirectTo: session.firstRole === 'MARKETING' ? '/candidates' : '/',
         user: {
           id: user.id,
           email: user.email,
@@ -280,6 +281,7 @@ export async function POST(req: Request) {
 
       const response = NextResponse.json({
         success: true,
+        redirectTo: session.firstRole === 'MARKETING' ? '/candidates' : '/',
         user: {
           id: user.id,
           email: user.email,

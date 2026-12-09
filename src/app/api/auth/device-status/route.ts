@@ -54,7 +54,7 @@ export async function GET(req: Request) {
 
       const res = NextResponse.json({
         status: 'APPROVED',
-        redirectTo: '/',
+        redirectTo: session.firstRole === 'MARKETING' ? '/candidates' : '/',
         user: {
           id: session.user.id,
           email: session.user.email,

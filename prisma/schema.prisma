@@ -46,6 +46,7 @@ model Company {
   fileMetadata        FileMetadata[]
   auditLogs           AuditLog[]
   notifications       AppNotification[]
+  candidates          Candidate[]
   googleDriveConnection GoogleDriveConnection?
 
   @@map("congTy")
@@ -72,6 +73,7 @@ model Branch {
   employees    Employee[]
   uniformItems UniformItem[]
   assets       Asset[]
+  candidates   Candidate[]
 
   @@unique([companyId, code])
   @@map("chiNhanh")
@@ -734,6 +736,32 @@ model UserDevice {
   @@unique([username, deviceId])
   @@index([userId])
   @@map("thietBiDangNhap")
+}
+
+model Candidate {
+  id             String    @id @default(uuid()) @map("id") @db.NVarChar(36)
+  companyId      String    @map("idCongTy") @db.NVarChar(36)
+  branchId       String?   @map("idChiNhanh") @db.NVarChar(36)
+  fullName       String    @map("hoTen") @db.NVarChar(255)
+  phone          String    @map("soDienThoai") @db.NVarChar(50)
+  marketingNotes String?   @map("ghiChu") @db.NVarChar(Max)
+  hrNotes        String?   @map("ghiChuNhanSu") @db.NVarChar(Max)
+  status         String    @default("CHƯA NỘP HỒ SƠ") @map("trangThai") @db.NVarChar(100)
+  createdById    String?   @map("idNguoiTao") @db.NVarChar(36)
+  createdByName  String?   @map("tenNguoiTao") @db.NVarChar(255)
+  handledById    String?   @map("idNguoiXuLy") @db.NVarChar(36)
+  handledByName  String?   @map("tenNguoiXuLy") @db.NVarChar(255)
+  contactedAt    DateTime? @map("ngayLienHe")
+  submittedAt    DateTime? @map("ngayNopHoSo")
+  createdAt      DateTime  @default(now()) @map("ngayTao")
+  updatedAt      DateTime  @updatedAt @map("ngayCapNhat")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  branch  Branch? @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([companyId, status])
+  @@index([branchId])
+  @@map("ungCuVien")
 }
 
 
