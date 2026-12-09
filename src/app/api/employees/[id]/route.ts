@@ -1050,6 +1050,18 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
       return NextResponse.json({ error: 'Bạn không có quyền sửa nhân viên này' }, { status: 403 });
     }
 
+    const adminOnlyProfileFields = new Set<string>([
+      'employeeCode',
+      'fullName',
+      'staffGroup',
+      'staffSubGroup',
+      'branchId',
+      'departmentId',
+      'positionId',
+      'jobTitleId',
+      'workArea',
+    ]);
+
     const editableFields = [
       'employeeCode', 'fullName', 'dob', 'gender', 'ethnicity', 'religion', 'nationality', 'phone', 'email',
       'addressPermanent', 'addressCurrent', 'emergencyContact', 'cccdNumber', 'cccdDate',
@@ -1061,12 +1073,15 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
     ] as const;
     const updateData: Record<string, unknown> = {};
     for (const field of editableFields) {
+      if (!payload.isSystemAdmin && adminOnlyProfileFields.has(field)) {
+        continue;
+      }
       if (Object.prototype.hasOwnProperty.call(body, field)) {
         updateData[field] = body[field] === '' ? null : body[field];
       }
     }
 
-    if ('workArea' in body) {
+    if ('workArea' in updateData) {
       const trimmedArea = typeof body.workArea === 'string' ? body.workArea.trim() : '';
       if (!trimmedArea) {
         return NextResponse.json({ error: 'Khu vực công tác không được để trống' }, { status: 400 });

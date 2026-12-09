@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { addMonths, addYears, format, parseISO } from 'date-fns';
 import { formatVNDate, formatVNDateTime } from '@/lib/date-format';
 import { numberToVietnameseCurrency } from '@/lib/vietnamese-format';
-import { clearClientCache } from '@/lib/client-cache';
+import { clearClientCache, peekClientCache } from '@/lib/client-cache';
 import {
   STAFF_SUB_GROUP_OPTIONS,
   DEFAULT_WORK_AREA_SUGGESTIONS,
@@ -13,7 +13,7 @@ import {
   formatStaffSubGroupLabel,
   getDepartmentsForStaffSubGroup,
 } from '@/lib/db-value-map';
-import { ArrowLeft, User, FileText, HardDrive, Shirt, ShieldCheck, Clock, AlertTriangle, Pencil, ArrowRightLeft, Paperclip, Plus, Download, Trash2, Eye, ExternalLink, ChevronRight, TrendingUp, History, RotateCcw, Printer, X } from 'lucide-react';
+import { ArrowLeft, User, FileText, HardDrive, Shirt, ShieldCheck, Clock, AlertTriangle, Pencil, ArrowRightLeft, Paperclip, Plus, Download, Trash2, Eye, ExternalLink, ChevronRight, TrendingUp, History, RotateCcw, Printer, X, Lock } from 'lucide-react';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import DateInput from '@/components/ui/DateInput';
 import CccdHistoryPopupModal, { CccdHistoryMatch } from '@/components/CccdHistoryPopupModal';
@@ -112,7 +112,10 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
   const params = use(props.params);
   const { confirm, showAlert, showToast } = useConfirm();
   const [isAdminUser, setIsAdminUser] = useState(false);
-  const [isSystemAdminUser, setIsSystemAdminUser] = useState(false);
+  const [isSystemAdminUser, setIsSystemAdminUser] = useState(() => {
+    const me = peekClientCache('/api/auth/me');
+    return Boolean(me?.user?.isSystemAdmin || me?.currentRole === 'SYSTEM_ADMIN');
+  });
   const [isDirector, setIsDirector] = useState(false);
   const [deletingUniformTxId, setDeletingUniformTxId] = useState<string | null>(null);
   const [employee, setEmployee] = useState<any>(null);
@@ -1686,8 +1689,20 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
 
   const executeSaveProfile = async () => {
     setSavingEdit(true);
+    const payloadToSave: Record<string, any> = { ...editData };
+    if (!isSystemAdminUser) {
+      delete payloadToSave.employeeCode;
+      delete payloadToSave.fullName;
+      delete payloadToSave.staffGroup;
+      delete payloadToSave.staffSubGroup;
+      delete payloadToSave.branchId;
+      delete payloadToSave.departmentId;
+      delete payloadToSave.positionId;
+      delete payloadToSave.jobTitleId;
+      delete payloadToSave.workArea;
+    }
     const res = await fetch(`/api/employees/${params.id}`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(editData),
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payloadToSave),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) {
@@ -1702,7 +1717,7 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setEditError('');
-    if (!String(editData.workArea ?? '').trim()) {
+    if (isSystemAdminUser && !String(editData.workArea ?? '').trim()) {
       setEditError('Vui lòng nhập Khu vực công tác.');
       return;
     }
@@ -3801,7 +3816,11 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-4xl rounded-xl border border-slate-200 bg-white p-6 shadow-xl max-h-[92vh] overflow-y-auto">
             <h2 className="text-lg font-bold text-slate-900">Chỉnh sửa / bổ sung hồ sơ nhân viên</h2>
-            <p className="mt-1 text-xs text-slate-500">Cập nhật thông tin cá nhân, mã nhân viên, giấy tờ tùy thân và bằng cấp.</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {isSystemAdminUser
+                ? 'Cập nhật thông tin cá nhân, mã nhân viên, phân bổ tổ chức, giấy tờ tùy thân và bằng cấp.'
+                : 'Cập nhật thông tin cá nhân, giấy tờ tùy thân và bằng cấp (Mã nhân viên, Họ tên và Phân bổ tổ chức đã được khóa cố định).'}
+            </p>
             <form onSubmit={handleSaveProfile} className="mt-4 space-y-4">
               {editError && (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 font-medium flex items-start gap-3 shadow-xs">
@@ -3810,16 +3829,36 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                 </div>
               )}
               {/* Phân bổ Tổ chức, Phòng ban, Chức vụ, Vị trí & Khu vực */}
-              <div className="rounded-xl border border-[#c5e1a5] bg-[#f1f8e9]/45 p-4 space-y-3">
-                <div className="text-xs font-bold text-[#33691e] uppercase tracking-wider">
-                  Phân bổ Tổ chức, Phòng ban &amp; Khu vực công tác
+              <div
+                className={`rounded-xl border p-4 space-y-3 ${
+                  isSystemAdminUser
+                    ? 'border-[#c5e1a5] bg-[#f1f8e9]/45'
+                    : 'border-slate-200 bg-slate-50/90'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    className={`text-xs font-bold uppercase tracking-wider ${
+                      isSystemAdminUser ? 'text-[#33691e]' : 'text-slate-600'
+                    }`}
+                  >
+                    Phân bổ Tổ chức, Phòng ban &amp; Khu vực công tác
+                  </div>
+                  {!isSystemAdminUser && (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                      <Lock className="w-3 h-3 text-slate-500" />
+                      <span>Chỉ Quản trị hệ thống chỉnh sửa (Hoặc dùng Quyết định Điều chuyển / Bổ nhiệm)</span>
+                    </span>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-700">Khối nhân sự *</label>
                     <SearchableSelect
                       value={editData.staffSubGroup ?? 'LÁI XE TAXI ĐIỆN'}
+                      disabled={!isSystemAdminUser}
                       onChange={(val) => {
+                        if (!isSystemAdminUser) return;
                         const nextSub = val || 'LÁI XE TAXI ĐIỆN';
                         const nextBase = deriveBaseStaffGroup(nextSub, 'DRIVER');
                         const allowedDepts = getDepartmentsForStaffSubGroup(departments, nextSub);
@@ -3884,12 +3923,21 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                     </label>
                     <input
                       type="text"
-                      required
-                      list="edit-work-areas"
+                      required={isSystemAdminUser}
+                      disabled={!isSystemAdminUser}
+                      readOnly={!isSystemAdminUser}
+                      list={isSystemAdminUser ? 'edit-work-areas' : undefined}
                       placeholder="Nhập tự do (VD: Rạch Giá, Phú Quốc...)"
                       value={editData.workArea ?? ''}
-                      onChange={(e) => setEditData({ ...editData, workArea: e.target.value })}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      onChange={(e) => {
+                        if (!isSystemAdminUser) return;
+                        setEditData({ ...editData, workArea: e.target.value });
+                      }}
+                      className={`w-full rounded-lg border px-3 py-2 text-sm ${
+                        isSystemAdminUser
+                          ? 'border-slate-300 bg-white text-slate-900'
+                          : 'border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed select-none'
+                      }`}
                     />
                     <datalist id="edit-work-areas">
                       {DEFAULT_WORK_AREA_SUGGESTIONS.map((area) => (
@@ -3903,7 +3951,9 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                     <label className="mb-1 block text-xs font-semibold text-slate-700">Phòng ban</label>
                     <SearchableSelect
                       value={editData.departmentId ?? ''}
+                      disabled={!isSystemAdminUser}
                       onChange={(val) => {
+                        if (!isSystemAdminUser) return;
                         const dept = departments.find((d) => d.id === val);
                         const deptPosSet = new Set<string>(Array.isArray(dept?.positionIds) ? dept.positionIds : []);
                         const deptJobSet = new Set<string>(Array.isArray(dept?.jobTitleIds) ? dept.jobTitleIds : []);
@@ -3959,8 +4009,11 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                     <label className="mb-1 block text-xs font-semibold text-slate-700">Chức vụ</label>
                     <SearchableSelect
                       value={editData.positionId ?? ''}
-                      disabled={!editData.departmentId}
-                      onChange={(val) => setEditData({ ...editData, positionId: val })}
+                      disabled={!isSystemAdminUser || !editData.departmentId}
+                      onChange={(val) => {
+                        if (!isSystemAdminUser) return;
+                        setEditData({ ...editData, positionId: val });
+                      }}
                       placeholder={editData.departmentId ? '-- Chọn Chức vụ --' : '-- Chọn Phòng ban trước --'}
                       options={[
                         {
@@ -3989,8 +4042,11 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                     <label className="mb-1 block text-xs font-semibold text-slate-700">Vị trí công việc</label>
                     <SearchableSelect
                       value={editData.jobTitleId ?? ''}
-                      disabled={!editData.departmentId}
-                      onChange={(val) => setEditData({ ...editData, jobTitleId: val })}
+                      disabled={!isSystemAdminUser || !editData.departmentId}
+                      onChange={(val) => {
+                        if (!isSystemAdminUser) return;
+                        setEditData({ ...editData, jobTitleId: val });
+                      }}
                       placeholder={
                         editData.departmentId ? '-- Chọn Vị trí công việc --' : '-- Chọn Phòng ban trước --'
                       }
@@ -4024,15 +4080,25 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {editFields.map(([field, label, type]) => {
+                  const isLockedForUser =
+                    !isSystemAdminUser && (field === 'employeeCode' || field === 'fullName');
                   const isReq =
                     field === 'employeeCode' ||
                     field === 'fullName' ||
                     (isDriverEmployee && driverRequiredFields.has(field));
                   return (
                     <div key={field}>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        {label}
-                        {isReq ? <span className="text-red-600"> *</span> : ''}
+                      <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
+                        <span>
+                          {label}
+                          {isReq ? <span className="text-red-600"> *</span> : ''}
+                        </span>
+                        {isLockedForUser && (
+                          <Lock
+                            className="w-3 h-3 text-slate-400"
+                            aria-label="Chỉ Quản trị hệ thống được chỉnh sửa"
+                          />
+                        )}
                       </label>
                       {field === 'cccdPlace' ? (
                         <SearchableSelect
@@ -4063,16 +4129,25 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                       ) : (
                         <input
                           type={type}
-                          required={isReq}
+                          required={isReq && !isLockedForUser}
+                          disabled={isLockedForUser}
+                          readOnly={isLockedForUser}
                           value={editData[field] ?? ''}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            if (isLockedForUser) return;
                             setEditData({
                               ...editData,
                               [field]: field === 'employeeCode' ? e.target.value.toUpperCase() : e.target.value,
-                            })
-                          }
-                          className={`w-full rounded-lg border border-slate-300 px-3 py-2 text-sm ${
-                            field === 'employeeCode' ? 'font-mono font-bold text-[#33691e]' : ''
+                            });
+                          }}
+                          className={`w-full rounded-lg border px-3 py-2 text-sm ${
+                            isLockedForUser
+                              ? `border-slate-200 bg-slate-100 cursor-not-allowed select-none ${
+                                  field === 'employeeCode' ? 'font-mono font-bold text-slate-500' : 'text-slate-500'
+                                }`
+                              : `border-slate-300 bg-white ${
+                                  field === 'employeeCode' ? 'font-mono font-bold text-[#33691e]' : ''
+                                }`
                           }`}
                         />
                       )}
