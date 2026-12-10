@@ -556,13 +556,51 @@ export async function validateActiveDeviceSession(
 
   const user = await prisma.user.findUnique({
     where: { id: payload.userId },
-    select: { id: true, email: true, isActive: true, isSystemAdmin: true, totpEnabled: true },
+    select: {
+      id: true,
+      email: true,
+      isActive: true,
+      isSystemAdmin: true,
+      totpEnabled: true,
+      linkedEmployeeId: true,
+      employee: { select: { id: true, status: true } },
+    },
   });
 
   if (!user || user.isActive === false) {
     const res = { valid: false, reason: 'USER_LOCKED' };
     sessionCache.set(cacheKey, { ...res, expiresAtMs: nowMs + 2500 });
     return res;
+  }
+
+  if (!user.isSystemAdmin && (user.linkedEmployeeId || user.employee?.id)) {
+    const linkedEmp =
+      user.linkedEmployeeId && user.linkedEmployeeId !== user.employee?.id
+        ? await prisma.employee.findUnique({
+            where: { id: user.linkedEmployeeId },
+            select: { status: true },
+          })
+        : user.employee;
+    const empStatusUpper = String(linkedEmp?.status || '')
+      .trim()
+      .toLocaleUpperCase('vi-VN');
+    if (
+      [
+        'RESIGNED',
+        'TERMINATED',
+        'NGHỈ VIỆC',
+        'ĐÃ NGHỈ VIỆC',
+        'ĐÃ SA THẢI',
+        'ĐÃ CHẤM DỨT',
+      ].includes(empStatusUpper)
+    ) {
+      await prisma.user
+        .update({ where: { id: user.id }, data: { isActive: false } })
+        .catch(() => {});
+      const res = { valid: false, reason: 'USER_LOCKED' };
+      sessionCache.set(cacheKey, { ...res, expiresAtMs: nowMs + 2500 });
+      return res;
+    }
   }
 
   // System Admin accounts bypass device approval & device lock checks completely

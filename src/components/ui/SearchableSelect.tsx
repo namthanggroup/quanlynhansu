@@ -83,6 +83,8 @@ export function SearchableSelect({
     [options, stringValue]
   );
 
+  const MAX_RENDERED_OPTIONS = 150;
+
   const filteredOptions = useMemo(() => {
     if (!searchQuery.trim()) return options;
     const rawTokens = searchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -97,6 +99,19 @@ export function SearchableSelect({
       });
     });
   }, [options, searchQuery]);
+
+  const renderedOptions = useMemo(() => {
+    if (filteredOptions.length <= MAX_RENDERED_OPTIONS) return filteredOptions;
+    const topSlice = filteredOptions.slice(0, MAX_RENDERED_OPTIONS);
+    if (
+      !searchQuery.trim() &&
+      selectedOption &&
+      !topSlice.some((opt) => String(opt.value) === stringValue)
+    ) {
+      return [selectedOption, ...topSlice.slice(0, MAX_RENDERED_OPTIONS - 1)];
+    }
+    return topSlice;
+  }, [filteredOptions, searchQuery, selectedOption, stringValue]);
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
@@ -120,7 +135,7 @@ export function SearchableSelect({
     updatePosition();
     setSearchQuery("");
     const currentIdx = options.findIndex((o) => String(o.value) === stringValue);
-    setHighlightIndex(currentIdx >= 0 ? currentIdx : 0);
+    setHighlightIndex(currentIdx >= 0 && currentIdx < MAX_RENDERED_OPTIONS ? currentIdx : 0);
     setIsOpen(true);
   };
 
@@ -188,18 +203,18 @@ export function SearchableSelect({
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setHighlightIndex((prev) =>
-        filteredOptions.length > 0 ? (prev + 1) % filteredOptions.length : 0
+        renderedOptions.length > 0 ? (prev + 1) % renderedOptions.length : 0
       );
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setHighlightIndex((prev) =>
-        filteredOptions.length > 0
-          ? (prev - 1 + filteredOptions.length) % filteredOptions.length
+        renderedOptions.length > 0
+          ? (prev - 1 + renderedOptions.length) % renderedOptions.length
           : 0
       );
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const item = filteredOptions[highlightIndex];
+      const item = renderedOptions[highlightIndex];
       if (item && !item.disabled) {
         handleSelect(item.value);
       }
@@ -348,52 +363,60 @@ export function SearchableSelect({
 
             {/* Danh sách lựa chọn */}
             <div className="max-h-60 overflow-y-auto divide-y divide-[#F1F5F9] py-1">
-              {filteredOptions.length === 0 ? (
+              {renderedOptions.length === 0 ? (
                 <div className="py-5 px-3 text-center text-xs text-[#64748B]">{emptyText}</div>
               ) : (
-                filteredOptions.map((opt, idx) => {
-                  const isSelected = String(opt.value) === stringValue;
-                  const isHighlighted = idx === highlightIndex;
+                <>
+                  {renderedOptions.map((opt, idx) => {
+                    const isSelected = String(opt.value) === stringValue;
+                    const isHighlighted = idx === highlightIndex;
 
-                  return (
-                    <button
-                      key={`${opt.value}_${idx}`}
-                      type="button"
-                      disabled={opt.disabled}
-                      onMouseEnter={() => setHighlightIndex(idx)}
-                      onClick={() => !opt.disabled && handleSelect(opt.value)}
-                      className={clsx(
-                        "w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer",
-                        mono && "font-mono",
-                        opt.disabled
-                          ? "opacity-50 cursor-not-allowed bg-slate-50"
-                          : isSelected
-                          ? "bg-[#F1F8E9] text-[#0F1F0E] font-semibold"
-                          : isHighlighted
-                          ? "bg-[#F8FAFC] text-[#0F172A]"
-                          : "text-[#0F172A] hover:bg-[#F1F8E9]/60"
-                      )}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className={wrapText ? "whitespace-normal break-words leading-snug" : "truncate"}>{opt.label}</div>
-                        {opt.subLabel && (
-                          <div className="text-[11px] text-[#64748B] truncate mt-0.5 font-mono font-normal">
-                            {opt.subLabel}
-                          </div>
+                    return (
+                      <button
+                        key={`${opt.value}_${idx}`}
+                        type="button"
+                        disabled={opt.disabled}
+                        onMouseEnter={() => setHighlightIndex(idx)}
+                        onClick={() => !opt.disabled && handleSelect(opt.value)}
+                        className={clsx(
+                          "w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer",
+                          mono && "font-mono",
+                          opt.disabled
+                            ? "opacity-50 cursor-not-allowed bg-slate-50"
+                            : isSelected
+                            ? "bg-[#F1F8E9] text-[#0F1F0E] font-semibold"
+                            : isHighlighted
+                            ? "bg-[#F8FAFC] text-[#0F172A]"
+                            : "text-[#0F172A] hover:bg-[#F1F8E9]/60"
                         )}
-                      </div>
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className={wrapText ? "whitespace-normal break-words leading-snug" : "truncate"}>{opt.label}</div>
+                          {opt.subLabel && (
+                            <div className="text-[11px] text-[#64748B] truncate mt-0.5 font-mono font-normal">
+                              {opt.subLabel}
+                            </div>
+                          )}
+                        </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {opt.badge && (
-                          <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded bg-[#F8FAFC] text-[#1F2937] border border-[#CBD5E1]">
-                            {opt.badge}
-                          </span>
-                        )}
-                        {isSelected && <Check className="w-4 h-4 text-[#2E7D32] shrink-0" />}
-                      </div>
-                    </button>
-                  );
-                })
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {opt.badge && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded bg-[#F8FAFC] text-[#1F2937] border border-[#CBD5E1]">
+                              {opt.badge}
+                            </span>
+                          )}
+                          {isSelected && <Check className="w-4 h-4 text-[#2E7D32] shrink-0" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                  {filteredOptions.length > MAX_RENDERED_OPTIONS && (
+                    <div className="px-3 py-2 text-center text-[11px] text-[#64748B] bg-[#F8FAFC]">
+                      Đang hiển thị <strong className="font-mono text-[#0F172A]">{MAX_RENDERED_OPTIONS}</strong> /{' '}
+                      <strong className="font-mono text-[#0F172A]">{filteredOptions.length}</strong> mục — Gõ thêm từ khóa để lọc nhanh...
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>,

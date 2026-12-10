@@ -48,7 +48,41 @@ export async function POST(req: Request) {
 
     const user = await prisma.user.findUnique({
       where: { email: loginId },
+      include: {
+        employee: { select: { id: true, status: true } },
+      },
     });
+
+    if (user && !user.isSystemAdmin && (user.linkedEmployeeId || user.employee?.id)) {
+      const linkedEmp =
+        user.linkedEmployeeId && user.linkedEmployeeId !== user.employee?.id
+          ? await prisma.employee.findUnique({
+              where: { id: user.linkedEmployeeId },
+              select: { status: true },
+            })
+          : user.employee;
+      const empStatusUpper = String(linkedEmp?.status || '')
+        .trim()
+        .toLocaleUpperCase('vi-VN');
+      if (
+        [
+          'RESIGNED',
+          'TERMINATED',
+          'NGHỈ VIỆC',
+          'ĐÃ NGHỈ VIỆC',
+          'ĐÃ SA THẢI',
+          'ĐÃ CHẤM DỨT',
+        ].includes(empStatusUpper)
+      ) {
+        if (user.isActive !== false) {
+          await prisma.user.update({ where: { id: user.id }, data: { isActive: false } }).catch(() => {});
+        }
+        return NextResponse.json(
+          { error: 'Tài khoản này đã tự động khóa do nhân sự đã nghỉ việc.' },
+          { status: 403 }
+        );
+      }
+    }
 
     if (!user || user.isActive === false || !comparePassword(password, user.passwordHash)) {
       const fail = recordFailedAttempt(ip);

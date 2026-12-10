@@ -7,6 +7,7 @@ import { formatPersonName, formatVNDate } from '@/lib/date-format';
 import { bumpServerCacheVersion } from '@/lib/server-cache';
 import { deriveBaseStaffGroup, normalizeStaffGroupToCode } from '@/lib/db-value-map';
 import { resolveEffectiveContractStatus, syncExpiredContracts } from '@/lib/contract-expiry';
+import { autoLockAccountsForEmployee, isEmployeeOffboardedStatus } from '@/lib/user-employee-link';
 
 function getRestoredStatusLabel(status: string): string {
   switch (String(status || '').trim().toUpperCase()) {
@@ -888,6 +889,8 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
         req,
       });
 
+      await autoLockAccountsForEmployee(employee.id, payload.userId, req);
+
       bumpServerCacheVersion();
     return NextResponse.json(updated);
     }
@@ -1243,6 +1246,15 @@ export async function PUT(req: Request, props: { params: Promise<{ id: string }>
     }
 
     const updated = await prisma.employee.update({ where: { id: params.id }, data: updateData });
+    if ('employeeCode' in updateData && updated.employeeCode !== employee.employeeCode) {
+      await prisma.user.updateMany({
+        where: { linkedEmployeeId: employee.id },
+        data: { employeeCode: updated.employeeCode },
+      });
+    }
+    if (isEmployeeOffboardedStatus(updated.status)) {
+      await autoLockAccountsForEmployee(employee.id, payload.userId, req);
+    }
     bumpServerCacheVersion();
 
     if ('resignationDate' in updateData || 'resignationType' in updateData || 'resignationReason' in updateData) {

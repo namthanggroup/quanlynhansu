@@ -60,6 +60,8 @@ const maxDeviceOptions = [
 ];
 
 const emptyForm = {
+  linkedEmployeeId: '',
+  employeeCode: '',
   fullName: '',
   email: '',
   phone: '',
@@ -109,6 +111,9 @@ export default function UsersPage() {
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [employeeOptions, setEmployeeOptions] = useState<any[]>([]);
+  const [loadingEmployees, setLoadingEmployees] = useState(false);
+  const [accountTab, setAccountTab] = useState<'ALL' | 'OPERATIONAL' | 'UNLINKED' | 'LOCKED'>('ALL');
 
   // Quick Password Reset Modal
   const [resetPwdUser, setResetPwdUser] = useState<any | null>(null);
@@ -187,17 +192,40 @@ export default function UsersPage() {
     return () => clearInterval(timer);
   }, []);
 
+  const tabCounts = useMemo(() => {
+    let operational = 0;
+    let unlinked = 0;
+    let locked = 0;
+    for (const u of users) {
+      const primaryRole = u.companyRoles?.[0]?.role;
+      if (u.isSystemAdmin || (primaryRole && primaryRole !== 'EMPLOYEE')) operational++;
+      if (!u.isSystemAdmin && !u.employeeCode) unlinked++;
+      if (!u.isActive) locked++;
+    }
+    return { all: users.length, operational, unlinked, locked };
+  }, [users]);
+
   const filteredUsers = useMemo(
     () =>
       users.filter((user) => {
+        const primaryRole = user.companyRoles?.[0]?.role;
+        if (accountTab === 'OPERATIONAL' && !user.isSystemAdmin && (!primaryRole || primaryRole === 'EMPLOYEE')) {
+          return false;
+        }
+        if (accountTab === 'UNLINKED' && (user.isSystemAdmin || user.employeeCode)) {
+          return false;
+        }
+        if (accountTab === 'LOCKED' && user.isActive) {
+          return false;
+        }
         const companyNames = Array.isArray(user.companyRoles)
           ? user.companyRoles.map((r: any) => `${r.company?.name || ''} ${r.company?.code || ''}`).join(' ')
           : '';
-        return `${user.fullName} ${user.email} ${companyNames}`
+        return `${user.fullName} ${user.email} ${user.employeeCode || ''} ${user.linkedEmployeeName || ''} ${user.phone || ''} ${companyNames}`
           .toLowerCase()
           .includes(search.toLowerCase());
       }),
-    [users, search]
+    [users, search, accountTab]
   );
 
   const filteredRecordedDevices = useMemo(() => {
@@ -215,7 +243,7 @@ export default function UsersPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search]);
+  }, [search, accountTab]);
 
   const [sort, setSort] = useState<SortState | null>(null);
   const handleSort = (key: string) => {
@@ -240,7 +268,66 @@ export default function UsersPage() {
     [sortedUsers, currentPage, pageSize]
   );
 
+  const ensureEmployeeOptionsLoaded = async () => {
+    if (employeeOptions.length > 0 || loadingEmployees) return;
+    setLoadingEmployees(true);
+    try {
+      const res = await fetch('/api/users?mode=employees', { cache: 'no-store' });
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list)) setEmployeeOptions(list);
+      }
+    } catch {
+    } finally {
+      setLoadingEmployees(false);
+    }
+  };
+
+  const selectedLinkedEmp = useMemo(
+    () =>
+      form.linkedEmployeeId
+        ? employeeOptions.find((e) => e.id === form.linkedEmployeeId) || null
+        : null,
+    [employeeOptions, form.linkedEmployeeId]
+  );
+
+  const employeeSelectOptions = useMemo(() => {
+    const mapped = employeeOptions.map((emp) => {
+      const unitLabel = emp.branchName
+        ? `CN ${emp.branchName}${emp.branchCode ? ` (${emp.branchCode})` : ''}`
+        : emp.companyCode || emp.companyName || '';
+      const groupLabel = emp.isOffice ? 'Văn phòng' : 'Lái xe';
+      return {
+        value: emp.id,
+        label: `${emp.employeeCode} — ${emp.fullName}`,
+        subLabel: `${unitLabel ? `${unitLabel} · ` : ''}${groupLabel}${
+          emp.isOffboarded ? ' · [ĐÃ NGHỈ VIỆC]' : ''
+        }`,
+        badge: emp.employeeCode,
+        searchStr: `${emp.employeeCode} ${emp.fullName} ${emp.phone || ''} ${emp.branchName || ''} ${emp.companyCode || ''}`,
+      };
+    });
+    if (
+      form.linkedEmployeeId &&
+      form.employeeCode &&
+      !mapped.some((o) => o.value === form.linkedEmployeeId)
+    ) {
+      return [
+        {
+          value: form.linkedEmployeeId,
+          label: `${form.employeeCode} — ${form.fullName}`,
+          subLabel: '',
+          badge: form.employeeCode,
+          searchStr: `${form.employeeCode} ${form.fullName}`,
+        },
+        ...mapped,
+      ];
+    }
+    return mapped;
+  }, [employeeOptions, form.linkedEmployeeId, form.employeeCode, form.fullName]);
+
   const openCreate = () => {
+    ensureEmployeeOptionsLoaded();
     setEditingId(null);
     const allIds = companies.map((c) => c.id);
     setForm({
@@ -256,12 +343,15 @@ export default function UsersPage() {
   };
 
   const openEdit = (user: any) => {
+    ensureEmployeeOptionsLoaded();
     const rolesList: any[] = Array.isArray(user.companyRoles) ? user.companyRoles : [];
     const assignment = rolesList[0];
     const assignedCompanyIds = rolesList.map((r) => r.companyId).filter(Boolean);
     const isAllComps = companies.length > 0 && assignedCompanyIds.length >= companies.length;
     setEditingId(user.id);
     setForm({
+      linkedEmployeeId: user.linkedEmployeeId || '',
+      employeeCode: user.employeeCode || '',
       fullName: user.fullName || '',
       email: user.email || '',
       phone: user.phone || '',
@@ -879,16 +969,67 @@ export default function UsersPage() {
 
       {/* MAIN USER ACCOUNTS TABLE */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs overflow-hidden">
-        <div className="p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3">
-          <SearchBar
-            value={search}
-            onSearch={setSearch}
-            placeholder="Tìm theo tên, email hoặc công ty..."
-            className="max-w-lg w-full"
-          />
-          <span className="text-xs text-[#64748B] font-mono hidden sm:inline">
-            Tổng: <strong className="text-[#0F172A]">{filteredUsers.length}</strong> tài khoản
-          </span>
+        <div className="p-4 border-b border-[#E2E8F0] bg-[#F8FAFC] space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <SearchBar
+              value={search}
+              onSearch={setSearch}
+              placeholder="Tìm theo họ tên, mã NV, tài khoản hoặc công ty..."
+              className="max-w-lg w-full"
+            />
+            <span className="text-xs text-[#64748B] font-mono hidden sm:inline">
+              Hiển thị: <strong className="text-[#0F172A]">{filteredUsers.length}</strong> / {users.length} tài khoản
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setAccountTab('ALL')}
+              className={`px-3 py-1 rounded-md font-semibold border transition cursor-pointer ${
+                accountTab === 'ALL'
+                  ? 'bg-[#8BC34A] text-[#0F1F0E] border-[#7CB342]'
+                  : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+              }`}
+            >
+              Tất cả ({tabCounts.all})
+            </button>
+            <button
+              type="button"
+              onClick={() => setAccountTab('OPERATIONAL')}
+              className={`px-3 py-1 rounded-md font-semibold border transition cursor-pointer ${
+                accountTab === 'OPERATIONAL'
+                  ? 'bg-[#8BC34A] text-[#0F1F0E] border-[#7CB342]'
+                  : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+              }`}
+            >
+              Quản trị &amp; Nghiệp vụ ({tabCounts.operational})
+            </button>
+            <button
+              type="button"
+              onClick={() => setAccountTab('UNLINKED')}
+              className={`px-3 py-1 rounded-md font-semibold border transition cursor-pointer ${
+                accountTab === 'UNLINKED'
+                  ? 'bg-amber-500 text-white border-amber-600'
+                  : tabCounts.unlinked > 0
+                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                  : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+              }`}
+            >
+              Chưa gắn Mã NV ({tabCounts.unlinked})
+            </button>
+            <button
+              type="button"
+              onClick={() => setAccountTab('LOCKED')}
+              className={`px-3 py-1 rounded-md font-semibold border transition cursor-pointer ${
+                accountTab === 'LOCKED'
+                  ? 'bg-[#DC2626] text-white border-[#B91C1C]'
+                  : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+              }`}
+            >
+              Đã khóa ({tabCounts.locked})
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -917,9 +1058,29 @@ export default function UsersPage() {
                       onDoubleClick={() => openEdit(user)}
                       className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none group"
                     >
-                      <td className="px-4 py-3 whitespace-nowrap min-w-[170px]">
-                        <div className="font-semibold text-[#0F172A] text-sm">{user.fullName}</div>
-                        <div className="text-xs text-[#64748B] font-mono">
+                      <td className="px-4 py-3 whitespace-nowrap min-w-[200px]">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold text-[#0F172A] text-sm">{user.fullName}</span>
+                          {user.employeeCode ? (
+                            <span
+                              className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#F1F8E9] text-[#2E7D32] border border-[#C5E1A5] font-mono text-[11px] font-bold"
+                              title={
+                                user.linkedEmployeeName
+                                  ? `Nhân viên: ${user.linkedEmployeeName}${
+                                      user.linkedEmployeeStatus ? ` (${user.linkedEmployeeStatus})` : ''
+                                    }`
+                                  : ''
+                              }
+                            >
+                              {user.employeeCode}
+                            </span>
+                          ) : !user.isSystemAdmin ? (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                              Chưa gắn Mã NV
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="text-xs text-[#64748B] font-mono mt-0.5">
                           {user.email}
                           {user.phone ? ` · ${user.phone}` : ''}
                         </div>
@@ -1019,7 +1180,11 @@ export default function UsersPage() {
                           }`}
                         >
                           {user.isActive ? <UserCheck className="w-3.5 h-3.5" /> : <UserX className="w-3.5 h-3.5" />}
-                          {user.isActive ? 'Đang hoạt động' : 'Đã khóa'}
+                          {user.isActive
+                            ? 'Đang hoạt động'
+                            : user.isLinkedEmployeeOffboarded
+                            ? 'Đã khóa (NV nghỉ việc)'
+                            : 'Đã khóa'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap sticky right-0 bg-white group-hover:bg-[#F1F8E9] shadow-[-6px_0_12px_-4px_rgba(0,0,0,0.06)] min-w-[230px] z-10">
@@ -1317,6 +1482,52 @@ export default function UsersPage() {
         <form onSubmit={submit} className="space-y-4 text-xs">
           {error && <AlertBanner variant="danger">{error}</AlertBanner>}
 
+          <div className="rounded-lg border border-[#C5E1A5] bg-[#F1F8E9]/60 p-3">
+            <label className="block font-semibold text-[#1F2937] mb-1">
+              Chọn Mã nhân viên (Tự động điền Họ tên &amp; tự khóa khi nghỉ việc)
+            </label>
+            <SearchableSelect
+              allowClear
+              value={form.linkedEmployeeId}
+              options={employeeSelectOptions}
+              placeholder={
+                loadingEmployees
+                  ? 'Đang tải danh sách mã nhân viên...'
+                  : '-- Chọn Mã nhân viên từ danh sách hồ sơ nhân sự --'
+              }
+              searchPlaceholder="Gõ Mã nhân viên (VD: VLA9046, RGA0318...) hoặc Họ tên, SĐT..."
+              onChange={(empId) => {
+                if (!empId) {
+                  setForm((prev) => ({ ...prev, linkedEmployeeId: '', employeeCode: '' }));
+                  return;
+                }
+                const emp = employeeOptions.find((e) => e.id === empId);
+                if (!emp) return;
+                setForm((prev) => ({
+                  ...prev,
+                  linkedEmployeeId: emp.id,
+                  employeeCode: emp.employeeCode,
+                  fullName: emp.fullName || prev.fullName,
+                  phone: prev.phone || emp.phone || '',
+                  ...(!editingId && emp.companyId ? { companyId: emp.companyId, branchIds: [] } : {}),
+                }));
+              }}
+            />
+            {selectedLinkedEmp?.isOffboarded ? (
+              <p className="mt-1.5 text-[11px] font-semibold text-[#B91C1C]">
+                ⚠ Nhân viên [{selectedLinkedEmp.employeeCode} — {selectedLinkedEmp.fullName}] đã nghỉ việc / sa thải — Tài khoản sẽ tự động khóa khi lưu.
+              </p>
+            ) : form.linkedEmployeeId ? (
+              <p className="mt-1.5 text-[11px] text-[#2E7D32] font-medium">
+                ✓ Đã liên kết Mã NV <strong className="font-mono">{form.employeeCode}</strong> — Khi nhân viên này chuyển sang Đã nghỉ việc, tài khoản sẽ tự động khóa ngay lập tức.
+              </p>
+            ) : (
+              <p className="mt-1.5 text-[11px] text-[#64748B]">
+                Chọn Mã nhân viên để tự động điền Họ và tên, đồng thời tự động khóa tài khoản khi nhân viên nghỉ việc.
+              </p>
+            )}
+          </div>
+
           <div>
             <label className="block font-semibold text-[#1F2937] mb-1">
               Họ và tên <span className="text-[#DC2626]">*</span>
@@ -1325,6 +1536,7 @@ export default function UsersPage() {
               required
               value={form.fullName}
               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+              placeholder="Tự động điền khi chọn Mã nhân viên hoặc nhập trực tiếp..."
               className="nt-input"
             />
           </div>

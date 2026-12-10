@@ -5,6 +5,7 @@ import { hashPassword, verifyToken, serializeAllowedBranchIds } from '@/lib/auth
 import { writeAuditLog } from '@/lib/audit-log';
 import { formatPersonName } from '@/lib/date-format';
 import { invalidateDeviceSessionCache } from '@/lib/device-guard';
+import { isEmployeeOffboardedStatus } from '@/lib/user-employee-link';
 
 const allowedRoles = [
   'SYSTEM_ADMIN',
@@ -29,14 +30,37 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if (!payload) return NextResponse.json({ error: 'Chỉ Quản trị Hệ thống được sửa tài khoản' }, { status: 403 });
   const { id } = await context.params;
   try {
-    const current = await prisma.user.findUnique({ where: { id } });
+    const current = await prisma.user.findUnique({
+      where: { id },
+      include: {
+        employee: { select: { id: true, employeeCode: true, fullName: true, status: true } },
+      },
+    });
     if (!current) return NextResponse.json({ error: 'Không tìm thấy tài khoản' }, { status: 404 });
     const body = await request.json();
     const email = body.email?.trim().toLowerCase();
     const isTargetSystemAdmin = body.role === 'SYSTEM_ADMIN' || (body.role === undefined && current.isSystemAdmin);
     const isTargetSupervisory = body.role === 'SUPERVISORY_BOARD';
     const isTargetMarketing = body.role === 'MARKETING';
-    if (!email || !body.fullName?.trim()) return NextResponse.json({ error: 'Họ tên và tên tài khoản không được để trống' }, { status: 400 });
+
+    const nextLinkedEmployeeId =
+      body.linkedEmployeeId !== undefined
+        ? String(body.linkedEmployeeId || '').trim() || null
+        : current.linkedEmployeeId || current.employee?.id || null;
+
+    const linkedEmp = nextLinkedEmployeeId
+      ? await prisma.employee.findUnique({
+          where: { id: nextLinkedEmployeeId },
+          select: { id: true, employeeCode: true, fullName: true, phone: true, status: true },
+        })
+      : null;
+
+    if (nextLinkedEmployeeId && !linkedEmp) {
+      return NextResponse.json({ error: 'Mã nhân viên đã chọn không tồn tại' }, { status: 400 });
+    }
+
+    const resolvedFullName = formatPersonName((body.fullName?.trim() || linkedEmp?.fullName || '').trim());
+    if (!email || !resolvedFullName) return NextResponse.json({ error: 'Họ tên và tên tài khoản không được để trống' }, { status: 400 });
     if (!isTargetSystemAdmin && !allowedRoles.includes(body.role)) {
       return NextResponse.json({ error: 'Vui lòng chọn vai trò hợp lệ' }, { status: 400 });
     }
@@ -87,16 +111,21 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
         ? Math.min(20, Math.max(1, Number(body.maxDevices) || 1))
         : current.maxDevices ?? 1;
 
+    const isLinkedOffboarded = Boolean(linkedEmp && isEmployeeOffboardedStatus(linkedEmp.status));
+    const nextIsActive = !isTargetSystemAdmin && isLinkedOffboarded ? false : body.isActive !== false;
+
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id },
         data: {
           email,
-          fullName: formatPersonName(body.fullName),
+          fullName: resolvedFullName,
           phone: body.phone?.trim() || null,
-          isActive: body.isActive !== false,
+          isActive: nextIsActive,
           isSystemAdmin: isTargetSystemAdmin,
           maxDevices: nextMaxDevices,
+          linkedEmployeeId: linkedEmp ? linkedEmp.id : null,
+          employeeCode: linkedEmp ? linkedEmp.employeeCode : null,
           ...(body.password ? { passwordHash: hashPassword(body.password) } : {}),
         },
       });
@@ -141,15 +170,20 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       module: 'USER',
       recordId: id,
       details: {
-        message: `Cập nhật tài khoản: ${body.fullName.trim()} (${email}) — Vai trò: ${body.role}${
+        message: `Cập nhật tài khoản: ${resolvedFullName} (${email})${
+          linkedEmp ? ` [Mã NV: ${linkedEmp.employeeCode}]` : ''
+        } — Vai trò: ${body.role}${
           isTargetMarketing
             ? ' (Toàn Tập đoàn - Chỉ truy cập Ứng cử viên)'
             : isTargetSupervisory
             ? ` (${supervisoryCompanyIds.length} công ty)`
             : ''
-        } — Hạn mức: ${nextMaxDevices} thiết bị`,
+        } — Hạn mức: ${nextMaxDevices} thiết bị${
+          !nextIsActive && isLinkedOffboarded ? ' — Tự động khóa do nhân viên đã nghỉ việc' : ''
+        }`,
         email,
-        fullName: body.fullName.trim(),
+        fullName: resolvedFullName,
+        employeeCode: linkedEmp?.employeeCode || null,
         role: body.role,
         maxDevices: nextMaxDevices,
         ...(isTargetSupervisory ? { companyCount: supervisoryCompanyIds.length } : {}),
@@ -236,7 +270,12 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     );
   }
 
-  const current = await prisma.user.findUnique({ where: { id } });
+  const current = await prisma.user.findUnique({
+    where: { id },
+    include: {
+      employee: { select: { id: true, employeeCode: true, fullName: true, status: true } },
+    },
+  });
   if (!current) return NextResponse.json({ error: 'Không tìm thấy tài khoản' }, { status: 404 });
   if (current.isSystemAdmin) {
     return NextResponse.json(
@@ -279,6 +318,22 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   }
 
   const newStatus = !current.isActive;
+  if (newStatus === true) {
+    const linkedEmp = current.linkedEmployeeId
+      ? await prisma.employee.findUnique({
+          where: { id: current.linkedEmployeeId },
+          select: { id: true, employeeCode: true, fullName: true, status: true },
+        })
+      : current.employee;
+    if (linkedEmp && isEmployeeOffboardedStatus(linkedEmp.status)) {
+      return NextResponse.json(
+        {
+          error: `Không thể mở khóa tài khoản: Nhân viên [${linkedEmp.employeeCode} - ${linkedEmp.fullName}] đang ở trạng thái Đã nghỉ việc / Sa thải.`,
+        },
+        { status: 400 }
+      );
+    }
+  }
   const updated = await prisma.user.update({
     where: { id },
     data: { isActive: newStatus },
