@@ -97,6 +97,13 @@ export async function POST(req: Request) {
       );
     }
 
+    if (!payload.isSystemAdmin && !isMarketingRole(payload)) {
+      return NextResponse.json(
+        { error: 'Tài khoản Nhân sự chỉ có quyền cập nhật trạng thái ứng cử viên, không có quyền tạo mới.' },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     const fullName = formatPersonName(String(body.fullName || '').trim());
     const phone = cleanPhoneNumber(body.phone);

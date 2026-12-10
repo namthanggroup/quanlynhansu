@@ -12,6 +12,7 @@ import { formatPersonName } from '@/lib/date-format';
 import {
   cleanPhoneNumber,
   getCandidateStatusLabel,
+  isCandidateCreatedTodayVN,
   normalizeCandidateStatus,
 } from '@/lib/candidates';
 
@@ -91,6 +92,21 @@ export async function PATCH(
       ) {
         return NextResponse.json(
           { error: 'Bạn không có quyền xử lý ứng cử viên thuộc chi nhánh này' },
+          { status: 403 }
+        );
+      }
+      if (
+        body.fullName !== undefined ||
+        body.phone !== undefined ||
+        body.marketingNotes !== undefined ||
+        body.branchId !== undefined ||
+        body.companyId !== undefined
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'Tài khoản Nhân sự không có quyền chỉnh sửa thông tin ứng cử viên, chỉ được phép đổi trạng thái và ghi chú kết quả liên hệ.',
+          },
           { status: 403 }
         );
       }
@@ -272,6 +288,12 @@ export async function DELETE(
 
     if (!payload.isSystemAdmin) {
       if (isMarketing) {
+        if (!isCandidateCreatedTodayVN(existing.createdAt)) {
+          return NextResponse.json(
+            { error: 'Tài khoản Marketing chỉ được xóa ứng cử viên trong ngày nhập, qua ngày khác không thể xóa.' },
+            { status: 403 }
+          );
+        }
         if (currentStatus !== 'CANDIDATE_PENDING') {
           return NextResponse.json(
             { error: 'Chỉ được xóa ứng viên khi đang ở trạng thái "Chưa nộp hồ sơ"' },
@@ -285,12 +307,10 @@ export async function DELETE(
           );
         }
       } else {
-        if (existing.companyId !== payload.activeCompanyId || currentStatus !== 'CANDIDATE_PENDING') {
-          return NextResponse.json(
-            { error: 'Chỉ Quản trị Hệ thống hoặc người tạo mới được xóa ứng viên chưa xử lý' },
-            { status: 403 }
-          );
-        }
+        return NextResponse.json(
+          { error: 'Tài khoản Nhân sự không có quyền xóa ứng cử viên.' },
+          { status: 403 }
+        );
       }
     }
 

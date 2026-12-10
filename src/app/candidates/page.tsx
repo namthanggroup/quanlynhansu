@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/Button';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { cachedFetchJson, peekClientCache } from '@/lib/client-cache';
-import { formatVNDateTime } from '@/lib/date-format';
+import { formatVNDate, formatVNDateTime } from '@/lib/date-format';
 import { sortRows, toggleSortState, type SortState } from '@/lib/table-sort';
 
 type CandidateStatusCode =
@@ -226,8 +226,9 @@ export default function CandidatesPage() {
   const isMarketing = !isSystemAdmin && roleInCompany === 'MARKETING';
   const isReadOnlyDirector =
     !isSystemAdmin && (roleInCompany === 'DIRECTOR' || roleInCompany === 'SUPERVISORY_BOARD');
-  const canCreateCandidate = !isReadOnlyDirector;
+  const canCreateCandidate = isSystemAdmin || isMarketing;
   const canUpdateCandidateStatus = !isReadOnlyDirector && !isMarketing;
+  const todayVNDisplay = formatVNDate(new Date(), '');
 
   const parseUnitSelection = (val: string): { companyId?: string; branchId?: string } => {
     if (!val || val === 'ALL') return {};
@@ -1039,16 +1040,17 @@ export default function CandidatesPage() {
                   const StatusIcon = meta.icon;
                   const isPending = c.status === 'CANDIDATE_PENDING';
                   const isSubmitted = c.status === 'CANDIDATE_SUBMITTED';
+                  const isCreatedToday =
+                    Boolean(todayVNDisplay) && formatVNDate(c.createdAt, '') === todayVNDisplay;
 
-                  const canEditInfo =
-                    isSystemAdmin ||
-                    (isMarketing && isPending) ||
-                    (canUpdateCandidateStatus && !isReadOnlyDirector);
+                  const canEditInfo = isSystemAdmin || (isMarketing && isPending);
 
                   const canDelete =
                     isSystemAdmin ||
-                    (isMarketing && isPending && (!c.createdById || c.createdById === currentUser?.id)) ||
-                    (canUpdateCandidateStatus && isPending);
+                    (isMarketing &&
+                      isPending &&
+                      isCreatedToday &&
+                      (!c.createdById || c.createdById === currentUser?.id));
 
                   const prefillEmployeeHref = `/employees?prefillCandidate=1&fullName=${encodeURIComponent(
                     c.fullName || ''

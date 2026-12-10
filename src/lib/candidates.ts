@@ -5,6 +5,14 @@ import {
   isMarketingRole,
   isSystemAdminAllScope,
 } from '@/lib/auth';
+import { formatVNDate } from '@/lib/date-format';
+
+export function isCandidateCreatedTodayVN(createdAt?: string | Date | null): boolean {
+  if (!createdAt) return false;
+  const createdDay = formatVNDate(createdAt, '');
+  const todayVN = formatVNDate(new Date(), '');
+  return Boolean(createdDay && todayVN && createdDay === todayVN);
+}
 
 export type CandidateStatusCode =
   | 'CANDIDATE_PENDING'
