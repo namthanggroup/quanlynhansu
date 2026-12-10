@@ -16,6 +16,9 @@ export interface UserSessionPayload {
   permissions?: string[];
   deviceId?: string;
   hwFingerprint?: string;
+  impersonatedByAdminId?: string;
+  impersonatedByAdminEmail?: string;
+  impersonatedByAdminName?: string;
 }
 
 export function isReadOnlyNoContractRole(role?: string | null): boolean {

@@ -70,6 +70,13 @@ export async function POST(req: Request) {
         permissions: payload.permissions,
         deviceId: payload.deviceId,
         hwFingerprint: payload.hwFingerprint,
+        ...(payload.impersonatedByAdminId
+          ? {
+              impersonatedByAdminId: payload.impersonatedByAdminId,
+              impersonatedByAdminEmail: payload.impersonatedByAdminEmail,
+              impersonatedByAdminName: payload.impersonatedByAdminName,
+            }
+          : {}),
       });
 
       const response = NextResponse.json({
@@ -153,6 +160,13 @@ export async function POST(req: Request) {
       permissions: payload.permissions,
       deviceId: payload.deviceId,
       hwFingerprint: payload.hwFingerprint,
+      ...(payload.impersonatedByAdminId
+        ? {
+            impersonatedByAdminId: payload.impersonatedByAdminId,
+            impersonatedByAdminEmail: payload.impersonatedByAdminEmail,
+            impersonatedByAdminName: payload.impersonatedByAdminName,
+          }
+        : {}),
     });
 
     writeAuditLog({

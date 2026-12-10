@@ -176,6 +176,14 @@ export async function GET() {
         isSystemAdmin: user.isSystemAdmin,
         canViewAllCompanies,
         roleInCompany: currentRole,
+        canSwitchAccount: Boolean(user.isSystemAdmin || payload.impersonatedByAdminId),
+        impersonatorAdmin: payload.impersonatedByAdminId
+          ? {
+              id: payload.impersonatedByAdminId,
+              email: payload.impersonatedByAdminEmail || '',
+              fullName: payload.impersonatedByAdminName || 'Quản trị Hệ thống',
+            }
+          : null,
       },
       companies,
       activeCompany,

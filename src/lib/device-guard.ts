@@ -424,7 +424,8 @@ export function getEightHoursFromNow(): Date {
 export async function buildApprovedUserSession(
   userId: string,
   deviceId?: string,
-  hwFingerprint?: string
+  hwFingerprint?: string,
+  impersonatorAdmin?: { id: string; email: string; fullName: string } | null
 ): Promise<{
   token: string;
   bindCookie: string;
@@ -502,17 +503,26 @@ export async function buildApprovedUserSession(
     roleInCompany: firstRole,
     ...(deviceId ? { deviceId } : {}),
     ...(hwFingerprint ? { hwFingerprint } : {}),
+    ...(impersonatorAdmin
+      ? {
+          impersonatedByAdminId: impersonatorAdmin.id,
+          impersonatedByAdminEmail: impersonatorAdmin.email,
+          impersonatedByAdminName: impersonatorAdmin.fullName,
+        }
+      : {}),
   });
 
   const bindCookie =
-    deviceId && hwFingerprint
+    !impersonatorAdmin && deviceId && hwFingerprint
       ? createDeviceBindCookieValue(user.email, deviceId, hwFingerprint)
       : '';
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { lastLoginAt: new Date() },
-  });
+  if (!impersonatorAdmin) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
+  }
 
   const activeCompany = hasGlobalCompanyView
     ? {
@@ -537,7 +547,7 @@ export async function validateActiveDeviceSession(
     return { valid: false, reason: 'NO_SESSION' };
   }
 
-  const cacheKey = `${payload.userId}:${payload.deviceId || 'LEGACY'}:${bindCookieValue || ''}`;
+  const cacheKey = `${payload.userId}:${payload.impersonatedByAdminId || 'SELF'}:${payload.deviceId || 'LEGACY'}:${bindCookieValue || ''}`;
   const nowMs = Date.now();
   const cached = sessionCache.get(cacheKey);
   if (cached && cached.expiresAtMs > nowMs) {
@@ -559,6 +569,22 @@ export async function validateActiveDeviceSession(
   if (user.isSystemAdmin) {
     const res = { valid: true };
     sessionCache.set(cacheKey, { ...res, expiresAtMs: nowMs + 10000 });
+    return res;
+  }
+
+  // Sessions impersonated by a verified active System Admin bypass target-user device checks
+  if (payload.impersonatedByAdminId) {
+    const originAdmin = await prisma.user.findUnique({
+      where: { id: payload.impersonatedByAdminId },
+      select: { id: true, isActive: true, isSystemAdmin: true },
+    });
+    if (originAdmin && originAdmin.isActive !== false && originAdmin.isSystemAdmin) {
+      const res = { valid: true };
+      sessionCache.set(cacheKey, { ...res, expiresAtMs: nowMs + 10000 });
+      return res;
+    }
+    const res = { valid: false, reason: 'IMPERSONATOR_REVOKED' };
+    sessionCache.set(cacheKey, { ...res, expiresAtMs: nowMs + 2500 });
     return res;
   }
 

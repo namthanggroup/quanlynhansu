@@ -23,6 +23,7 @@ import {
   MonitorSmartphone,
 } from 'lucide-react';
 import { cachedFetchJson, clearClientCache } from '@/lib/client-cache';
+import { removeVietnameseTones } from '@/components/ui/SearchableSelect';
 import { NAV_ITEMS } from '@/components/Sidebar';
 import { ModalShell } from '@/components/ui/ModalShell';
 import { Button } from '@/components/ui/Button';
@@ -55,6 +56,13 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
+
+  // Admin Account Switcher state
+  const [isAccountSwitchOpen, setIsAccountSwitchOpen] = useState(false);
+  const [switchableAccounts, setSwitchableAccounts] = useState<any[]>([]);
+  const [loadingSwitchAccounts, setLoadingSwitchAccounts] = useState(false);
+  const [accountSwitchSearch, setAccountSwitchSearch] = useState('');
+  const [switchingUserId, setSwitchingUserId] = useState<string | null>(null);
 
   const openChangePasswordModal = () => {
     setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
@@ -106,6 +114,7 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const accountSwitchRef = useRef<HTMLDivElement>(null);
 
   const notifStorageKey = `hrms_notif_read_v1_${activeCompany?.id || 'default'}`;
 
@@ -232,6 +241,9 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
         setIsNotifOpen(false);
       }
+      if (accountSwitchRef.current && !accountSwitchRef.current.contains(event.target as Node)) {
+        setIsAccountSwitchOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -277,6 +289,101 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
       window.location.href = '/login';
     });
   };
+
+  const canUseAccountSwitcher = Boolean(
+    user?.isSystemAdmin || user?.canSwitchAccount || user?.impersonatorAdmin
+  );
+
+  const loadSwitchableAccounts = async () => {
+    setLoadingSwitchAccounts(true);
+    try {
+      const res = await fetch('/api/auth/switch-user', { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.accounts)) {
+        setSwitchableAccounts(data.accounts);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingSwitchAccounts(false);
+    }
+  };
+
+  const toggleAccountSwitchDropdown = () => {
+    const nextOpen = !isAccountSwitchOpen;
+    setIsAccountSwitchOpen(nextOpen);
+    if (nextOpen) {
+      setIsCompanyDropdownOpen(false);
+      setIsNotifOpen(false);
+      setAccountSwitchSearch('');
+      loadSwitchableAccounts();
+    }
+  };
+
+  const handleSwitchUserAccount = async (targetUserId: string) => {
+    if (!targetUserId || switchingUserId) return;
+    setSwitchingUserId(targetUserId);
+    try {
+      const res = await fetch('/api/auth/switch-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetUserId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setSwitchingUserId(null);
+        setErrorPopup(data?.error || 'Không thể chuyển đổi tài khoản');
+        return;
+      }
+
+      clearClientCache();
+      const targetRole = String(data?.targetRole || '');
+      const curPath = typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
+      let nextHref = '/';
+
+      if (targetRole === 'MARKETING') {
+        nextHref = '/candidates';
+      } else if (targetRole === 'SYSTEM_ADMIN') {
+        nextHref = curPath;
+      } else {
+        const adminOnlyPaths = [
+          '/users',
+          '/companies',
+          '/departments',
+          '/catalogs',
+          '/audit-logs',
+          '/transfers',
+          '/contract-templates',
+          '/contract-variables',
+        ];
+        const isAdminOnly = adminOnlyPaths.some(
+          (p) => curPath === p || curPath.startsWith(`${p}/`)
+        );
+        const isDirectorContract =
+          (targetRole === 'DIRECTOR' || targetRole === 'SUPERVISORY_BOARD') &&
+          (curPath === '/contracts' || curPath.startsWith('/contracts/'));
+        nextHref = isAdminOnly || isDirectorContract ? '/' : curPath;
+      }
+
+      window.location.href = nextHref;
+    } catch {
+      setSwitchingUserId(null);
+      setErrorPopup('Lỗi kết nối máy chủ khi chuyển đổi tài khoản');
+    }
+  };
+
+  const filteredSwitchAccounts = switchableAccounts.filter((acc) => {
+    const q = accountSwitchSearch.trim();
+    if (!q) return true;
+    const rawHaystack = String(acc.searchText || `${acc.fullName} ${acc.username}`).toLowerCase();
+    const normHaystack = removeVietnameseTones(rawHaystack);
+    const rawTokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const normTokens = removeVietnameseTones(q).split(/\s+/).filter(Boolean);
+    return (
+      rawTokens.every((t) => rawHaystack.includes(t)) ||
+      normTokens.every((t) => normHaystack.includes(t))
+    );
+  });
 
   const filteredCompanies = companies.filter((c) => {
     const q = companySearch.toLowerCase();
@@ -1202,6 +1309,169 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
               </div>
             );
           })()}
+
+          {/* Admin Account Switcher (Chuyển TK) */}
+          {canUseAccountSwitcher && (
+            <div className="relative" ref={accountSwitchRef}>
+              <button
+                type="button"
+                onClick={toggleAccountSwitchDropdown}
+                title={
+                  user?.impersonatorAdmin
+                    ? `Đang xem dưới tài khoản @${user.email} (Bấm để chuyển tài khoản hoặc quay về Admin)`
+                    : 'Chuyển đổi nhanh sang tài khoản User khác'
+                }
+                className={`h-9 px-2.5 sm:px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs ${
+                  user?.impersonatorAdmin
+                    ? 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900'
+                    : 'border-[#C5E1A5] bg-[#F1F8E9] hover:bg-[#DCEDC8] text-[#2E7D32]'
+                }`}
+              >
+                <ArrowLeftRight
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    user?.impersonatorAdmin ? 'text-amber-700' : 'text-[#2E7D32]'
+                  }`}
+                />
+                <span className="hidden sm:inline whitespace-nowrap">Chuyển TK</span>
+                <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-80" />
+              </button>
+
+              {isAccountSwitchOpen && (
+                <div className="fixed sm:absolute inset-x-2 sm:inset-x-auto sm:right-0 top-16 sm:top-auto sm:mt-2 sm:w-[430px] bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden z-50">
+                  <div className="h-1 w-full bg-[#7CB342]" />
+
+                  <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ArrowLeftRight className="w-4 h-4 text-[#2E7D32] shrink-0" />
+                      <span className="text-sm font-extrabold text-[#0F172A]">
+                        Chuyển đổi tài khoản User
+                      </span>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[#F1F8E9] text-[#2E7D32] border border-[#C5E1A5] text-xs font-bold whitespace-nowrap">
+                      {switchableAccounts.length} tài khoản
+                    </span>
+                  </div>
+
+                  {user?.impersonatorAdmin && (
+                    <div className="mx-4 mb-2.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs">
+                      <div className="text-amber-900 truncate">
+                        Đang xem: <strong className="font-mono">@{user.email}</strong>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(switchingUserId)}
+                        onClick={() => handleSwitchUserAccount(user.impersonatorAdmin.id)}
+                        className="shrink-0 px-2.5 py-1 rounded-lg bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <ArrowLeftRight className="w-3 h-3" />
+                        <span>Về Admin ({user.impersonatorAdmin.email || 'admin'})</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="px-4 pb-3 border-b border-[#F1F5F9]">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={accountSwitchSearch}
+                        onChange={(e) => setAccountSwitchSearch(e.target.value)}
+                        placeholder="Tìm họ tên, username, chức danh, mã công ty..."
+                        className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#8BC34A] focus:border-[#8BC34A]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="max-h-[410px] overflow-y-auto p-3 space-y-2">
+                    {loadingSwitchAccounts && switchableAccounts.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-[#64748B] flex items-center justify-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#2E7D32]" />
+                        <span>Đang tải danh sách tài khoản...</span>
+                      </div>
+                    ) : filteredSwitchAccounts.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-[#64748B]">
+                        Không tìm thấy tài khoản phù hợp
+                      </div>
+                    ) : (
+                      filteredSwitchAccounts.map((acc) => {
+                        const isCurrent = acc.id === user?.id || Boolean(acc.isCurrent);
+                        const isBusy = switchingUserId === acc.id;
+
+                        const badgeClass =
+                          acc.roleCode === 'SYSTEM_ADMIN'
+                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                            : acc.roleCode === 'SUPERVISORY_BOARD'
+                            ? 'bg-[#7CB342] text-white border-[#689F38]'
+                            : acc.roleCode === 'DIRECTOR'
+                            ? 'bg-[#F1F8E9] text-[#2E7D32] border-[#C5E1A5]'
+                            : acc.roleCode === 'MARKETING'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]';
+
+                        return (
+                          <div
+                            key={acc.id}
+                            className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 transition ${
+                              isCurrent
+                                ? 'border-[#8BC34A] bg-[#F1F8E9]'
+                                : 'border-[#E2E8F0] bg-white hover:border-[#C5E1A5] hover:bg-[#F8FAFC]'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-bold text-[#0F172A] truncate">
+                                  {acc.fullName}
+                                </span>
+                                <span className="text-xs font-mono text-[#64748B]">
+                                  @{acc.username}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md border text-[10px] font-bold leading-tight ${badgeClass}`}
+                                >
+                                  {acc.roleBadge}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="text-[#64748B] font-medium">
+                                  {acc.roleSubtitle}
+                                </span>
+                                <span className="text-[#CBD5E1]">•</span>
+                                <span className="font-mono font-bold text-[#2E7D32]">
+                                  {acc.scopeTag}
+                                </span>
+                              </div>
+                            </div>
+
+                            {isCurrent ? (
+                              <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2E7D32] text-white text-[11px] font-bold">
+                                <Check className="w-3 h-3" />
+                                <span>Đang dùng</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={Boolean(switchingUserId)}
+                                onClick={() => handleSwitchUserAccount(acc.id)}
+                                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F8E9] hover:border-[#8BC34A] text-[#0F172A] hover:text-[#1B5E20] text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2E7D32]" />
+                                ) : (
+                                  <ArrowLeftRight className="w-3.5 h-3.5 text-[#2E7D32]" />
+                                )}
+                                <span>Vào</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* User Profile */}
           {user ? (
