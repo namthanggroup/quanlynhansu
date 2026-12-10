@@ -31,15 +31,19 @@ export async function GET(req: Request) {
     const filters = {
       search: searchParams.get('search'),
       status: searchParams.get('status'),
+      source: searchParams.get('source'),
       companyId: searchParams.get('companyId'),
       branchId: searchParams.get('branchId'),
       fromDate: searchParams.get('fromDate'),
       toDate: searchParams.get('toDate'),
     };
 
-    const baseWhere = await buildCandidateWhereClause(prisma, payload, filters, false);
+    const [baseWhere, scopeWithoutSourceWhere] = await Promise.all([
+      buildCandidateWhereClause(prisma, payload, filters, false),
+      buildCandidateWhereClause(prisma, payload, { ...filters, source: null }, false),
+    ]);
 
-    const [allMatchingRows, availableUnits] = await Promise.all([
+    const [allMatchingRows, availableUnits, sourceRows] = await Promise.all([
       prisma.candidate.findMany({
         where: baseWhere,
         include: {
@@ -49,7 +53,19 @@ export async function GET(req: Request) {
         orderBy: { createdAt: 'desc' },
       }),
       getAvailableUnitsForCandidateUser(prisma, payload),
+      prisma.candidate.findMany({
+        where: scopeWithoutSourceWhere,
+        select: { source: true },
+      }),
     ]);
+
+    const distinctSources = Array.from(
+      new Set(
+        sourceRows
+          .map((r) => String(r.source || '').trim())
+          .filter(Boolean)
+      )
+    ).sort((a, b) => a.localeCompare(b, 'vi'));
 
     const normalizedRows = allMatchingRows.map((row) => ({
       ...row,
@@ -71,6 +87,7 @@ export async function GET(req: Request) {
       summary,
       unitBreakdown,
       availableUnits,
+      distinctSources,
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -107,6 +124,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const fullName = formatPersonName(String(body.fullName || '').trim());
     const phone = cleanPhoneNumber(body.phone);
+    const source = String(body.source || '').trim() || null;
     const marketingNotes = String(body.marketingNotes ?? body.notes ?? '').trim() || null;
     const rawBranchId = String(body.branchId || '').trim();
     const rawCompanyId = String(body.companyId || '').trim();
@@ -213,6 +231,7 @@ export async function POST(req: Request) {
         branchId: resolvedBranchId,
         fullName,
         phone,
+        source,
         marketingNotes,
         status: 'CANDIDATE_PENDING',
         createdById: payload.userId,

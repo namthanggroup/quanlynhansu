@@ -81,6 +81,7 @@ export function cleanPhoneNumber(raw?: string | null): string {
 export interface CandidateFilterInput {
   search?: string | null;
   status?: string | null;
+  source?: string | null;
   companyId?: string | null;
   branchId?: string | null;
   fromDate?: string | null;
@@ -182,12 +183,18 @@ export async function buildCandidateWhereClause(
       OR: [
         { fullName: { contains: search } },
         { phone: { contains: search } },
+        { source: { contains: search } },
         { marketingNotes: { contains: search } },
         { hrNotes: { contains: search } },
         { createdByName: { contains: search } },
         { handledByName: { contains: search } },
       ],
     });
+  }
+
+  const sourceRaw = String(filters.source || '').trim();
+  if (sourceRaw && sourceRaw !== 'ALL') {
+    andClauses.push({ source: sourceRaw });
   }
 
   if (includeStatusFilter) {

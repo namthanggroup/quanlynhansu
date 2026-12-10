@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -13,6 +13,9 @@ import {
   TrendingUp,
   Building2,
   Download,
+  Upload,
+  FileSpreadsheet,
+  Megaphone,
   Plus,
   Pencil,
   Trash2,
@@ -41,6 +44,16 @@ type CandidateStatusCode =
   | 'CANDIDATE_CONTACTED'
   | 'CANDIDATE_SUBMITTED'
   | 'CANDIDATE_REJECTED';
+
+const DEFAULT_SOURCE_SUGGESTIONS = [
+  'Facebook Bác tài Xanh Taxi Nam Thắng',
+  'Fanpage Tuyển dụng Nam Thắng',
+  'Zalo',
+  'TikTok',
+  'Website',
+  'Giới thiệu nội bộ',
+  'Tuyển trực tiếp',
+];
 
 const STATUS_META: Record<
   CandidateStatusCode,
@@ -108,6 +121,7 @@ interface CandidateItem {
   branchId: string | null;
   fullName: string;
   phone: string;
+  source: string | null;
   marketingNotes: string | null;
   hrNotes: string | null;
   status: CandidateStatusCode;
@@ -143,6 +157,24 @@ interface UnitBreakdownItem extends SummaryStats {
   unitLabel: string;
 }
 
+interface ImportResultData {
+  importedCount: number;
+  totalProcessed: number;
+  skippedDuplicates: Array<{
+    rowNumber: number;
+    fullName: string;
+    phone: string;
+    unitLabel: string;
+    reason: string;
+  }>;
+  errors: Array<{
+    rowNumber: number;
+    fullName: string;
+    phone: string;
+    reason: string;
+  }>;
+}
+
 function getTodayIsoVN(): string {
   const now = new Date(Date.now() + 7 * 3600 * 1000);
   return now.toISOString().slice(0, 10);
@@ -167,6 +199,7 @@ export default function CandidatesPage() {
   const [currentUser, setCurrentUser] = useState<any>(() => peekClientCache('/api/auth/me')?.user || null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 
   const [items, setItems] = useState<CandidateItem[]>([]);
   const [summary, setSummary] = useState<SummaryStats>({
@@ -180,10 +213,12 @@ export default function CandidatesPage() {
   const [unitBreakdown, setUnitBreakdown] = useState<UnitBreakdownItem[]>([]);
   const [availableCompanies, setAvailableCompanies] = useState<AvailableCompanyUnit[]>([]);
   const [availableBranches, setAvailableBranches] = useState<AvailableBranchUnit[]>([]);
+  const [distinctSources, setDistinctSources] = useState<string[]>([]);
 
   // Filters
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [sourceFilter, setSourceFilter] = useState<string>('ALL');
   const [unitFilter, setUnitFilter] = useState<string>('ALL'); // 'ALL' | 'BR:<branchId>' | 'CO:<companyId>'
   const [fromDate, setFromDate] = useState<string>('');
   const [toDate, setToDate] = useState<string>('');
@@ -197,12 +232,21 @@ export default function CandidatesPage() {
   // Create / Edit Candidate Modal
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingCandidate, setEditingCandidate] = useState<CandidateItem | null>(null);
-  const [formUnitValue, setFormUnitValue] = useState(''); // 'BR:<branchId>' | 'CO:<companyId>'
+  const [formUnitValue, setFormUnitValue] = useState('');
   const [formFullName, setFormFullName] = useState('');
   const [formPhone, setFormPhone] = useState('');
+  const [formSource, setFormSource] = useState('');
   const [formMarketingNotes, setFormMarketingNotes] = useState('');
   const [formError, setFormError] = useState('');
   const [savingForm, setSavingForm] = useState(false);
+
+  // Import Excel Modal
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importingExcel, setImportingExcel] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [importResult, setImportResult] = useState<ImportResultData | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // HR Status & Contact Modal
   const [statusTarget, setStatusTarget] = useState<CandidateItem | null>(null);
@@ -246,6 +290,17 @@ export default function CandidatesPage() {
   const canUpdateCandidateStatus = !isReadOnlyDirector && !isMarketing;
   const todayVNDisplay = formatVNDate(new Date(), '');
 
+  const sourceSuggestions = useMemo(() => {
+    return Array.from(new Set([...distinctSources, ...DEFAULT_SOURCE_SUGGESTIONS]));
+  }, [distinctSources]);
+
+  const sourceFilterOptions = useMemo(() => {
+    return [
+      { value: 'ALL', label: 'Tất cả nguồn ứng viên' },
+      ...distinctSources.map((s) => ({ value: s, label: s })),
+    ];
+  }, [distinctSources]);
+
   const parseUnitSelection = (val: string): { companyId?: string; branchId?: string } => {
     if (!val || val === 'ALL') return {};
     if (val.startsWith('BR:')) {
@@ -268,6 +323,7 @@ export default function CandidatesPage() {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
       if (statusFilter && statusFilter !== 'ALL') params.set('status', statusFilter);
+      if (sourceFilter && sourceFilter !== 'ALL') params.set('source', sourceFilter);
 
       if (unitFilter && unitFilter !== 'ALL') {
         if (unitFilter.startsWith('BR:')) {
@@ -293,6 +349,7 @@ export default function CandidatesPage() {
       setItems(Array.isArray(data.items) ? data.items : []);
       if (data.summary) setSummary(data.summary);
       if (Array.isArray(data.unitBreakdown)) setUnitBreakdown(data.unitBreakdown);
+      if (Array.isArray(data.distinctSources)) setDistinctSources(data.distinctSources);
       if (data.availableUnits) {
         setAvailableCompanies(Array.isArray(data.availableUnits.companies) ? data.availableUnits.companies : []);
         setAvailableBranches(Array.isArray(data.availableUnits.branches) ? data.availableUnits.branches : []);
@@ -306,7 +363,7 @@ export default function CandidatesPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, unitFilter, fromDate, toDate, router, showAlert]);
+  }, [search, statusFilter, sourceFilter, unitFilter, fromDate, toDate, router, showAlert]);
 
   useEffect(() => {
     fetchCandidates();
@@ -314,9 +371,8 @@ export default function CandidatesPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, statusFilter, unitFilter, fromDate, toDate]);
+  }, [search, statusFilter, sourceFilter, unitFilter, fromDate, toDate]);
 
-  // Options cho bộ chọn Đơn vị (Ưu tiên theo từng Chi nhánh để phân về đúng Nhân sự đơn vị)
   const unitSelectOptions = useMemo(() => {
     const opts: Array<{ value: string; label: string; subLabel?: string }> = [];
     const companiesWithBranches = new Set<string>();
@@ -377,6 +433,7 @@ export default function CandidatesPage() {
         fullName: (r) => r.fullName || '',
         phone: (r) => r.phone || '',
         unit: (r) => (r.branch?.name ? `CN ${r.branch.name}` : r.company?.name || ''),
+        source: (r) => r.source || '',
         status: (r) => STATUS_META[r.status]?.label || r.status,
         createdAt: (r) => new Date(r.createdAt).getTime(),
         handledByName: (r) => r.handledByName || '',
@@ -394,6 +451,7 @@ export default function CandidatesPage() {
     setFormError('');
     setFormFullName('');
     setFormPhone('');
+    setFormSource(sourceFilter !== 'ALL' ? sourceFilter : '');
     setFormMarketingNotes('');
     if (unitSelectOptions.length === 1) {
       setFormUnitValue(unitSelectOptions[0].value);
@@ -410,6 +468,7 @@ export default function CandidatesPage() {
     setFormError('');
     setFormFullName(c.fullName || '');
     setFormPhone(c.phone || '');
+    setFormSource(c.source || '');
     setFormMarketingNotes(c.marketingNotes || '');
     if (c.branchId) {
       setFormUnitValue(`BR:${c.branchId}`);
@@ -452,6 +511,7 @@ export default function CandidatesPage() {
           branchId: parsedUnit.branchId || null,
           fullName: formFullName.trim(),
           phone: formPhone.trim(),
+          source: formSource.trim(),
           marketingNotes: formMarketingNotes.trim(),
         }),
       });
@@ -462,6 +522,10 @@ export default function CandidatesPage() {
       }
 
       setShowFormModal(false);
+      clearClientCache('/api/dashboard/stats');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('hrms:refresh-notifications'));
+      }
       if (!editingCandidate && Number(data?.duplicateHistoryCount) > 0) {
         showToast(
           `Đã thêm ứng cử viên! (Lưu ý: SĐT này từng có ${data.duplicateHistoryCount} lịch sử ứng tuyển trước đó)`
@@ -478,6 +542,89 @@ export default function CandidatesPage() {
       setFormError('Lỗi kết nối máy chủ');
     } finally {
       setSavingForm(false);
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    setDownloadingTemplate(true);
+    try {
+      const res = await fetch('/api/candidates/template', { cache: 'no-store' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(err?.error || 'Không thể tải file Excel mẫu');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Mau_Import_Ung_Cu_Vien.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      showToast('Đã tải file Excel mẫu (Có sẵn Dropdown chọn Đơn vị tiếp nhận)!');
+    } catch (err: any) {
+      await showAlert({
+        title: 'Không thể tải file mẫu',
+        message: err?.message || 'Lỗi tải file Excel mẫu',
+        variant: 'danger',
+      });
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const openImportModal = () => {
+    setImportFile(null);
+    setImportError('');
+    setImportResult(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setShowImportModal(true);
+  };
+
+  const handleImportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importFile) {
+      setImportError('Vui lòng chọn file Excel (.xlsx) cần Import.');
+      return;
+    }
+    setImportError('');
+    setImportResult(null);
+    setImportingExcel(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', importFile);
+
+      const res = await fetch('/api/candidates/import', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setImportError(data?.error || 'Không thể Import file Excel');
+        return;
+      }
+
+      const result: ImportResultData = {
+        importedCount: Number(data?.importedCount || 0),
+        totalProcessed: Number(data?.totalProcessed || 0),
+        skippedDuplicates: Array.isArray(data?.skippedDuplicates) ? data.skippedDuplicates : [],
+        errors: Array.isArray(data?.errors) ? data.errors : [],
+      };
+      setImportResult(result);
+
+      if (result.importedCount > 0) {
+        clearClientCache('/api/dashboard/stats');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('hrms:refresh-notifications'));
+        }
+        showToast(`Đã Import thành công ${result.importedCount} ứng cử viên mới!`);
+        await fetchCandidates();
+      }
+    } catch {
+      setImportError('Lỗi kết nối máy chủ khi Import file Excel');
+    } finally {
+      setImportingExcel(false);
     }
   };
 
@@ -545,6 +692,10 @@ export default function CandidatesPage() {
         });
         return;
       }
+      clearClientCache('/api/dashboard/stats');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('hrms:refresh-notifications'));
+      }
       showToast(`Đã xóa ứng cử viên ${c.fullName}`);
       await fetchCandidates();
     } catch {
@@ -562,6 +713,7 @@ export default function CandidatesPage() {
       const filterPayload: Record<string, string> = {};
       if (search.trim()) filterPayload.search = search.trim();
       if (statusFilter && statusFilter !== 'ALL') filterPayload.status = statusFilter;
+      if (sourceFilter && sourceFilter !== 'ALL') filterPayload.source = sourceFilter;
       if (unitFilter && unitFilter !== 'ALL') {
         if (unitFilter.startsWith('BR:')) filterPayload.branchId = unitFilter.slice(3);
         else if (unitFilter.startsWith('CO:')) filterPayload.companyId = unitFilter.slice(3);
@@ -611,7 +763,7 @@ export default function CandidatesPage() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-lg bg-[#F1F8E9] border border-[#C5E1A5] flex items-center justify-center shrink-0">
             <UserPlus className="w-5 h-5 text-[#2E7D32]" />
@@ -629,7 +781,7 @@ export default function CandidatesPage() {
             </div>
             <p className="text-xs text-[#64748B] mt-0.5">
               {isMarketing
-                ? 'Chọn đơn vị tiếp nhận và nhập thông tin ứng viên (mặc định Chưa nộp hồ sơ). Nhân sự đơn vị sẽ liên hệ và cập nhật kết quả nộp hồ sơ.'
+                ? 'Chọn đơn vị tiếp nhận và nhập từng ứng viên hoặc Import từ Excel mẫu. Nhân sự đơn vị sẽ nhận thông báo chuông để liên hệ.'
                 : 'Tiếp nhận nguồn ứng viên từ Marketing, liên hệ hẹn nộp hồ sơ và thống kê tỉ lệ chuyển đổi thành công theo đơn vị.'}
             </p>
           </div>
@@ -648,6 +800,30 @@ export default function CandidatesPage() {
             >
               Tỉ lệ theo đơn vị ({unitBreakdown.length})
             </Button>
+          )}
+
+          {canCreateCandidate && (
+            <>
+              <Button
+                variant="secondary"
+                size="md"
+                isLoading={downloadingTemplate}
+                leftIcon={<FileSpreadsheet className="w-4 h-4 text-[#0288D1]" />}
+                onClick={handleDownloadTemplate}
+                title="Tải file Excel mẫu có sẵn Dropdown chọn Đơn vị tiếp nhận"
+              >
+                Excel mẫu
+              </Button>
+
+              <Button
+                variant="secondary"
+                size="md"
+                leftIcon={<Upload className="w-4 h-4 text-[#2E7D32]" />}
+                onClick={openImportModal}
+              >
+                Import Excel
+              </Button>
+            </>
           )}
 
           <Button
@@ -743,7 +919,6 @@ export default function CandidatesPage() {
           <div className="mt-1 text-[11px] text-[#2E7D32] font-medium">✓ Đạt (Tính thành công)</div>
         </button>
 
-        {/* Tỉ lệ thành công Card */}
         <div className="col-span-2 lg:col-span-1 bg-[#F1F8E9] rounded-xl border border-[#C5E1A5] p-3.5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-[#1B5E20]">
             <span>Tỉ lệ thành công</span>
@@ -860,14 +1035,14 @@ export default function CandidatesPage() {
       {/* Filter Bar */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs p-3.5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
             <label className="block text-[11px] font-semibold text-[#475569] mb-1">
               Tìm kiếm ứng cử viên
             </label>
             <SearchBar
               value={search}
               onSearch={setSearch}
-              placeholder="Tìm họ tên, SĐT, ghi chú nguồn, người nhập..."
+              placeholder="Tìm họ tên, SĐT, nguồn, ghi chú..."
             />
           </div>
 
@@ -884,13 +1059,26 @@ export default function CandidatesPage() {
           </div>
 
           <div className="md:col-span-2">
-            <label className="block text-[11px] font-semibold text-[#475569] mb-1">Từ ngày nhập</label>
-            <DateInput value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+              Nguồn ứng viên
+            </label>
+            <SearchableSelect
+              value={sourceFilter}
+              options={sourceFilterOptions}
+              onChange={(val) => setSourceFilter(val || 'ALL')}
+              placeholder="Tất cả nguồn"
+            />
           </div>
 
-          <div className="md:col-span-2">
-            <label className="block text-[11px] font-semibold text-[#475569] mb-1">Đến ngày nhập</label>
-            <DateInput value={toDate} onChange={(e) => setToDate(e.target.value)} />
+          <div className="md:col-span-3 grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">Từ ngày nhập</label>
+              <DateInput value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1">Đến ngày nhập</label>
+              <DateInput value={toDate} onChange={(e) => setToDate(e.target.value)} />
+            </div>
           </div>
 
           <div className="md:col-span-1 flex items-center justify-end">
@@ -907,7 +1095,6 @@ export default function CandidatesPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#F1F5F9]">
-          {/* Status filter pills */}
           <div className="flex flex-wrap items-center gap-1.5">
             {[
               { key: 'ALL', label: `Tất cả (${summary.total})` },
@@ -931,7 +1118,6 @@ export default function CandidatesPage() {
             ))}
           </div>
 
-          {/* Quick date presets */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-[11px] text-[#64748B] font-medium">Kỳ nhanh:</span>
             <button
@@ -967,12 +1153,18 @@ export default function CandidatesPage() {
             >
               Tháng trước
             </button>
-            {(fromDate || toDate || unitFilter !== 'ALL' || statusFilter !== 'ALL' || search) && (
+            {(fromDate ||
+              toDate ||
+              unitFilter !== 'ALL' ||
+              sourceFilter !== 'ALL' ||
+              statusFilter !== 'ALL' ||
+              search) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch('');
                   setStatusFilter('ALL');
+                  setSourceFilter('ALL');
                   setUnitFilter('ALL');
                   setFromDate('');
                   setToDate('');
@@ -999,21 +1191,29 @@ export default function CandidatesPage() {
               Chưa có ứng cử viên nào phù hợp với bộ lọc hiện tại
             </div>
             {canCreateCandidate && (
-              <div className="pt-1">
+              <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Upload className="w-3.5 h-3.5 text-[#2E7D32]" />}
+                  onClick={openImportModal}
+                >
+                  Import từ Excel
+                </Button>
                 <Button
                   variant="primary"
                   size="sm"
                   leftIcon={<Plus className="w-3.5 h-3.5" />}
                   onClick={openCreateModal}
                 >
-                  Thêm ứng cử viên đầu tiên
+                  Thêm ứng cử viên
                 </Button>
               </div>
             )}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1140px] text-xs text-[#1F2937]">
+            <table className="w-full min-w-[1260px] text-xs text-[#1F2937]">
               <thead className="bg-[#F8FAFC] text-[11px] uppercase tracking-wider text-[#475569] font-bold border-b border-[#E2E8F0]">
                 <tr>
                   <th className="text-center px-3 py-3 w-12">STT</th>
@@ -1031,7 +1231,14 @@ export default function CandidatesPage() {
                     onSort={handleSort}
                     className="px-4 py-3"
                   />
-                  <th className="text-left px-4 py-3 min-w-[220px]">Ghi chú nguồn (Marketing)</th>
+                  <SortableTh
+                    label="Nguồn ứng viên"
+                    sortKey="source"
+                    sort={sort}
+                    onSort={handleSort}
+                    className="px-4 py-3 min-w-[180px]"
+                  />
+                  <th className="text-left px-4 py-3 min-w-[200px]">Ghi chú (Marketing)</th>
                   <SortableTh
                     label="Trạng thái hồ sơ"
                     sortKey="status"
@@ -1039,7 +1246,7 @@ export default function CandidatesPage() {
                     onSort={handleSort}
                     className="px-4 py-3 whitespace-nowrap"
                   />
-                  <th className="text-left px-4 py-3 min-w-[230px]">Liên hệ &amp; Kết quả (Nhân sự)</th>
+                  <th className="text-left px-4 py-3 min-w-[220px]">Liên hệ &amp; Kết quả (Nhân sự)</th>
                   <SortableTh
                     label="Ngày nhập"
                     sortKey="createdAt"
@@ -1119,18 +1326,29 @@ export default function CandidatesPage() {
                         </div>
                       </td>
 
-                      <td className="px-4 py-3 max-w-[280px]">
+                      <td className="px-4 py-3 max-w-[220px]">
+                        {c.source ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-50 text-sky-900 border border-sky-200 font-semibold text-[11px] leading-snug">
+                            <Megaphone className="w-3 h-3 text-[#0288D1] shrink-0" />
+                            <span className="break-words">{c.source}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[#94A3B8] italic">—</span>
+                        )}
+                        {c.createdByName && (
+                          <div className="text-[11px] text-[#64748B] mt-1">
+                            Người nhập: <span className="font-semibold text-[#334155]">{c.createdByName}</span>
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3 max-w-[250px]">
                         {c.marketingNotes ? (
                           <div className="text-[#1F2937] whitespace-pre-line break-words leading-relaxed">
                             {c.marketingNotes}
                           </div>
                         ) : (
                           <span className="text-[#94A3B8] italic">Không có ghi chú</span>
-                        )}
-                        {c.createdByName && (
-                          <div className="text-[11px] text-[#64748B] mt-1">
-                            Nguồn nhập: <span className="font-semibold text-[#334155]">{c.createdByName}</span>
-                          </div>
                         )}
                       </td>
 
@@ -1148,7 +1366,7 @@ export default function CandidatesPage() {
                         )}
                       </td>
 
-                      <td className="px-4 py-3 max-w-[280px]">
+                      <td className="px-4 py-3 max-w-[260px]">
                         {c.hrNotes ? (
                           <div className="text-[#0F172A] whitespace-pre-line break-words leading-relaxed">
                             {c.hrNotes}
@@ -1254,7 +1472,7 @@ export default function CandidatesPage() {
         />
       </div>
 
-      {/* Modal 1: Thêm / Chỉnh sửa Ứng cử viên (Marketing / HR / Admin) */}
+      {/* Modal 1: Thêm / Chỉnh sửa Ứng cử viên (Marketing / Admin) */}
       <ModalShell
         open={showFormModal}
         onClose={() => setShowFormModal(false)}
@@ -1292,7 +1510,7 @@ export default function CandidatesPage() {
               placeholder="-- Chọn Chi nhánh / Đơn vị nhân sự liên hệ --"
             />
             <p className="mt-1 text-[11px] text-[#64748B]">
-              Ứng viên sẽ được chuyển trực tiếp về danh sách của Nhân sự đơn vị được chọn để liên hệ.
+              Ứng viên sẽ được chuyển trực tiếp và báo chuông thông báo cho Nhân sự đơn vị được chọn.
             </p>
           </div>
 
@@ -1327,13 +1545,32 @@ export default function CandidatesPage() {
 
           <div>
             <label className="block font-semibold text-[#1F2937] mb-1">
-              Ghi chú (Nguồn ứng viên, vị trí ứng tuyển, khu vực...)
+              Nguồn ứng viên (Fanpage / Kênh tuyển dụng)
+            </label>
+            <input
+              type="text"
+              list="candidate-source-suggestions"
+              value={formSource}
+              onChange={(e) => setFormSource(e.target.value)}
+              placeholder="VD: Facebook Bác tài Xanh Taxi Nam Thắng, Zalo, TikTok..."
+              className="nt-input"
+            />
+            <datalist id="candidate-source-suggestions">
+              {sourceSuggestions.map((src) => (
+                <option key={src} value={src} />
+              ))}
+            </datalist>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#1F2937] mb-1">
+              Ghi chú bổ sung (Vị trí ứng tuyển, hạng bằng lái, khu vực...)
             </label>
             <textarea
               rows={3}
               value={formMarketingNotes}
               onChange={(e) => setFormMarketingNotes(e.target.value)}
-              placeholder="VD: Nguồn Fanpage Tuyển Lái Xe Taxi Điện Cần Thơ, có bằng B2..."
+              placeholder="VD: Có bằng B2, muốn chạy xe điện ca ngày..."
               className="w-full rounded-md border border-[#CBD5E1] px-3 py-2 text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#8BC34A]"
             />
           </div>
@@ -1349,7 +1586,120 @@ export default function CandidatesPage() {
         </form>
       </ModalShell>
 
-      {/* Modal 2: Nhân sự Đơn vị Liên hệ & Chuyển Trạng thái */}
+      {/* Modal 2: Import Ứng cử viên từ File Excel */}
+      <ModalShell
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        icon={Upload}
+        title="Import danh sách Ứng cử viên từ File Excel"
+        subtitle="Hỗ trợ nhập hàng loạt ứng viên cho nhiều đơn vị cùng lúc (Tự động báo chuông cho từng đơn vị)"
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowImportModal(false)}>
+              Đóng
+            </Button>
+            <Button
+              variant="primary"
+              isLoading={importingExcel}
+              disabled={!importFile}
+              onClick={handleImportSubmit as any}
+            >
+              Tiến hành Import
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleImportSubmit} className="space-y-4 text-xs">
+          {importError && <AlertBanner variant="danger">{importError}</AlertBanner>}
+
+          <div className="rounded-xl bg-[#F1F8E9] border border-[#C5E1A5] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="font-bold text-[#1B5E20]">Bước 1: Tải File Excel mẫu chuẩn</div>
+              <p className="text-[11px] text-[#33691E]">
+                Cột <strong>Đơn vị tiếp nhận *</strong> trong file mẫu đã gắn sẵn mũi tên Dropdown chọn Chi nhánh / Công ty.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              isLoading={downloadingTemplate}
+              leftIcon={<FileSpreadsheet className="w-3.5 h-3.5 text-[#0288D1]" />}
+              onClick={handleDownloadTemplate}
+            >
+              Tải Excel mẫu
+            </Button>
+          </div>
+
+          <div>
+            <label className="block font-bold text-[#0F172A] mb-1.5">
+              Bước 2: Chọn File Excel (.xlsx) đã điền danh sách ứng viên <span className="text-[#DC2626]">*</span>
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(e) => {
+                setImportFile(e.target.files?.[0] || null);
+                setImportError('');
+                setImportResult(null);
+              }}
+              className="w-full text-xs text-[#334155] bg-white border border-[#CBD5E1] rounded-xl p-2.5 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#8BC34A] file:text-[#0F1F0E] hover:file:bg-[#7CB342] cursor-pointer"
+            />
+            {importFile && (
+              <p className="mt-1.5 text-[11px] font-mono text-[#2E7D32] font-semibold">
+                ✓ Đã chọn file: {importFile.name}
+              </p>
+            )}
+          </div>
+
+          {importResult && (
+            <div className="space-y-2.5">
+              <div className="rounded-xl bg-[#F1F8E9] border border-[#8BC34A] p-3 text-[#1B5E20]">
+                <div className="font-bold text-sm">
+                  ✓ Đã Import thành công {importResult.importedCount} / {importResult.totalProcessed} dòng!
+                </div>
+                <div className="text-[11px] mt-0.5">
+                  Tất cả ứng viên mới đã được chuyển về đúng đơn vị với trạng thái <strong>Chưa nộp hồ sơ</strong>.
+                </div>
+              </div>
+
+              {importResult.skippedDuplicates.length > 0 && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-1.5">
+                  <div className="font-bold text-amber-900">
+                    Bỏ qua {importResult.skippedDuplicates.length} dòng trùng SĐT đang chờ xử lý:
+                  </div>
+                  <div className="max-h-32 overflow-y-auto space-y-1 text-[11px] text-amber-800">
+                    {importResult.skippedDuplicates.map((d, idx) => (
+                      <div key={idx}>
+                        • Dòng <strong>{d.rowNumber}</strong>: {d.fullName} ({d.phone}) — {d.unitLabel}: {d.reason}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {importResult.errors.length > 0 && (
+                <div className="rounded-xl bg-red-50 border border-red-200 p-3 space-y-1.5">
+                  <div className="font-bold text-red-800">
+                    {importResult.errors.length} dòng chưa hợp lệ (vui lòng kiểm tra lại):
+                  </div>
+                  <div className="max-h-36 overflow-y-auto space-y-1 text-[11px] text-red-700">
+                    {importResult.errors.map((err, idx) => (
+                      <div key={idx}>
+                        • Dòng <strong>{err.rowNumber}</strong>
+                        {err.fullName ? ` (${err.fullName})` : ''}: {err.reason}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </form>
+      </ModalShell>
+
+      {/* Modal 3: Nhân sự Đơn vị Liên hệ & Chuyển Trạng thái */}
       <ModalShell
         open={Boolean(statusTarget)}
         onClose={() => setStatusTarget(null)}
@@ -1380,12 +1730,22 @@ export default function CandidatesPage() {
           <form onSubmit={handleSaveStatusUpdate} className="space-y-4 text-xs">
             {statusError && <AlertBanner variant="danger">{statusError}</AlertBanner>}
 
-            {statusTarget.marketingNotes && (
-              <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-3">
-                <div className="text-[11px] font-bold text-[#475569] mb-1">
-                  Ghi chú ban đầu từ Marketing ({statusTarget.createdByName || 'Marketing'}):
+            {(statusTarget.source || statusTarget.marketingNotes) && (
+              <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#475569]">
+                    Thông tin nguồn từ Marketing ({statusTarget.createdByName || 'Marketing'}):
+                  </span>
+                  {statusTarget.source && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 text-sky-900 border border-sky-200 font-semibold text-[11px]">
+                      <Megaphone className="w-3 h-3 text-[#0288D1]" />
+                      <span>{statusTarget.source}</span>
+                    </span>
+                  )}
                 </div>
-                <div className="text-[#0F172A] whitespace-pre-line">{statusTarget.marketingNotes}</div>
+                {statusTarget.marketingNotes && (
+                  <div className="text-[#0F172A] whitespace-pre-line">{statusTarget.marketingNotes}</div>
+                )}
               </div>
             )}
 

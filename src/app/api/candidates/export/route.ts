@@ -161,7 +161,8 @@ export async function POST(req: Request) {
       { header: 'Công ty', key: 'companyName', width: 34 },
       { header: 'Trạng thái hồ sơ', key: 'statusLabel', width: 22 },
       { header: 'Tính thành công', key: 'isSuccess', width: 16 },
-      { header: 'Ghi chú nguồn (Marketing)', key: 'marketingNotes', width: 34 },
+      { header: 'Nguồn ứng viên', key: 'source', width: 30 },
+      { header: 'Ghi chú (Marketing)', key: 'marketingNotes', width: 34 },
       { header: 'Ghi chú liên hệ (Nhân sự)', key: 'hrNotes', width: 34 },
       { header: 'Người nhập (Marketing)', key: 'createdByName', width: 22 },
       { header: 'Thời gian nhập', key: 'createdAt', width: 19 },
@@ -185,7 +186,7 @@ export async function POST(req: Request) {
       };
     });
 
-    const centeredDetailCols = new Set([1, 3, 6, 7, 11, 13, 14]);
+    const centeredDetailCols = new Set([1, 3, 6, 7, 12, 14, 15]);
 
     exportItems.forEach((c, idx) => {
       const isSubmitted = c.status === 'CANDIDATE_SUBMITTED';
@@ -197,6 +198,7 @@ export async function POST(req: Request) {
         companyName: c.company?.name || '',
         statusLabel: getCandidateStatusLabel(c.status),
         isSuccess: isSubmitted ? 'Đạt (Đã nộp HS)' : '',
+        source: c.source || '',
         marketingNotes: c.marketingNotes || '',
         hrNotes: c.hrNotes || '',
         createdByName: c.createdByName || '',

@@ -744,6 +744,7 @@ model Candidate {
   branchId       String?   @map("idChiNhanh") @db.NVarChar(36)
   fullName       String    @map("hoTen") @db.NVarChar(255)
   phone          String    @map("soDienThoai") @db.NVarChar(50)
+  source         String?   @map("nguon") @db.NVarChar(255)
   marketingNotes String?   @map("ghiChu") @db.NVarChar(Max)
   hrNotes        String?   @map("ghiChuNhanSu") @db.NVarChar(Max)
   status         String    @default("CHƯA NỘP HỒ SƠ") @map("trangThai") @db.NVarChar(100)

@@ -98,6 +98,7 @@ export async function PATCH(
       if (
         body.fullName !== undefined ||
         body.phone !== undefined ||
+        body.source !== undefined ||
         body.marketingNotes !== undefined ||
         body.branchId !== undefined ||
         body.companyId !== undefined
@@ -129,6 +130,10 @@ export async function PATCH(
         return NextResponse.json({ error: 'Số điện thoại không hợp lệ' }, { status: 400 });
       }
       updateData.phone = nextPhone;
+    }
+
+    if (body.source !== undefined) {
+      updateData.source = String(body.source || '').trim() || null;
     }
 
     if (body.marketingNotes !== undefined) {

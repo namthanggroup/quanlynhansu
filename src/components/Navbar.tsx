@@ -1012,9 +1012,11 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                                           ({c.phone})
                                         </span>
                                       </div>
-                                      {c.marketingNotes && (
+                                      {(c.source || c.marketingNotes) && (
                                         <div className="text-[10px] text-[#64748B] truncate">
-                                          {c.marketingNotes}
+                                          {[c.source ? `Nguồn: ${c.source}` : '', c.marketingNotes]
+                                            .filter(Boolean)
+                                            .join(' · ')}
                                         </div>
                                       )}
                                     </div>
