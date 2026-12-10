@@ -273,6 +273,12 @@ export async function GET(req: Request) {
       uniformWhere.branchId = branchFilter;
     }
 
+    const pendingCandidatesWhere: any = {
+      ...(isAllCompanies ? {} : { companyId }),
+      ...(branchFilter ? { OR: [{ branchId: branchFilter }, { branchId: null }] } : {}),
+      status: 'CANDIDATE_PENDING',
+    };
+
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const [
@@ -288,6 +294,7 @@ export async function GET(req: Request) {
       uniformItems,
       uniformIssueTxs,
       companyTransfers,
+      pendingCandidatesRaw,
     ] = await Promise.all([
       prisma.branch.findMany({
         where: branchListWhere,
@@ -422,6 +429,22 @@ export async function GET(req: Request) {
         },
         orderBy: { createdAt: 'desc' },
         take: 30,
+      }),
+      prisma.candidate.findMany({
+        where: pendingCandidatesWhere,
+        select: {
+          id: true,
+          fullName: true,
+          phone: true,
+          marketingNotes: true,
+          createdByName: true,
+          createdAt: true,
+          companyId: true,
+          branchId: true,
+          branch: { select: { id: true, code: true, name: true } },
+          company: { select: { id: true, code: true, name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
       }),
     ]);
 
@@ -2362,6 +2385,7 @@ export async function GET(req: Request) {
         pendingTransfersCount: transferNotifications.length,
         noContractCount: noContractEmployees.length,
         dueNotebookTasksCount: dueNotebookTasks.length,
+        pendingCandidatesCount: pendingCandidatesRaw.length,
       },
       analytics: {
         monthlyTrend: trendMonths,
@@ -2380,6 +2404,17 @@ export async function GET(req: Request) {
         noContractCount: noContractEmployees.length,
         dueNotebookTasksCount: dueNotebookTasks.length,
         dueNotebookTasks: dueNotebookTasks.slice(0, 10),
+        pendingCandidatesCount: pendingCandidatesRaw.length,
+        pendingCandidates: pendingCandidatesRaw.slice(0, 6).map((c) => ({
+          id: c.id,
+          fullName: c.fullName,
+          phone: c.phone,
+          marketingNotes: c.marketingNotes,
+          createdByName: c.createdByName,
+          createdAt: c.createdAt,
+          branchName: c.branch?.name ? `CN ${c.branch.name}` : c.company?.name || '',
+          branchCode: c.branch?.code || c.company?.code || '',
+        })),
       },
       lists: {
         workingEmployees,

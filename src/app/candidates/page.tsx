@@ -32,7 +32,7 @@ import { ModalShell } from '@/components/ui/ModalShell';
 import { Button } from '@/components/ui/Button';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { cachedFetchJson, peekClientCache } from '@/lib/client-cache';
+import { cachedFetchJson, clearClientCache, peekClientCache } from '@/lib/client-cache';
 import { formatVNDate, formatVNDateTime } from '@/lib/date-format';
 import { sortRows, toggleSortState, type SortState } from '@/lib/table-sort';
 
@@ -212,6 +212,22 @@ export default function CandidatesPage() {
   const [savingStatus, setSavingStatus] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      const st = sp.get('status');
+      if (
+        st &&
+        [
+          'ALL',
+          'CANDIDATE_PENDING',
+          'CANDIDATE_CONTACTED',
+          'CANDIDATE_SUBMITTED',
+          'CANDIDATE_REJECTED',
+        ].includes(st)
+      ) {
+        setStatusFilter(st);
+      }
+    }
     cachedFetchJson('/api/auth/me', 30000)
       .then((data) => {
         if (data?.user) {
@@ -497,6 +513,10 @@ export default function CandidatesPage() {
       const label = STATUS_META[nextStatusValue]?.label || nextStatusValue;
       setStatusTarget(null);
       showToast(`Đã cập nhật trạng thái thành "${label}"!`);
+      clearClientCache('/api/dashboard/stats');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('hrms:refresh-notifications'));
+      }
       await fetchCandidates();
     } catch {
       setStatusError('Lỗi kết nối máy chủ');

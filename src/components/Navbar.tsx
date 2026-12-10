@@ -720,11 +720,25 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
             const dueNotebookTasksCount =
               stats?.notifications?.dueNotebookTasksCount ?? stats?.summary?.dueNotebookTasksCount ?? 0;
             const dueNotebookTasks: any[] = stats?.notifications?.dueNotebookTasks ?? [];
+            const pendingCandidates: any[] = isDirector
+              ? []
+              : (stats?.notifications?.pendingCandidates ?? []);
+            const pendingCandidatesCount = isDirector
+              ? 0
+              : (stats?.notifications?.pendingCandidatesCount ??
+                stats?.summary?.pendingCandidatesCount ??
+                pendingCandidates.length);
             const pendingDevicesCount = user?.isSystemAdmin ? pendingDevices.length : 0;
 
             const pendingDevicesSignature =
               pendingDevicesCount > 0
                 ? `${pendingDevicesCount}:${pendingDevices.map((d: any) => d.id).join(',')}`
+                : undefined;
+            const pendingCandidatesSignature =
+              pendingCandidates.length > 0
+                ? `${pendingCandidatesCount}:${pendingCandidates.map((c: any) => c.id).join(',')}`
+                : pendingCandidatesCount > 0
+                ? String(pendingCandidatesCount)
                 : undefined;
             const notebookSignature =
               dueNotebookTasks.length > 0
@@ -740,6 +754,11 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                 : undefined;
 
             const isPendingDeviceRead = isNotifItemRead('PENDING_DEVICES', pendingDevicesCount, pendingDevicesSignature);
+            const isPendingCandidatesRead = isNotifItemRead(
+              'PENDING_CANDIDATES',
+              pendingCandidatesCount,
+              pendingCandidatesSignature
+            );
             const isNotebookRead = isNotifItemRead('HR_NOTEBOOK_DUE', dueNotebookTasksCount, notebookSignature);
             const isContractRead = isNotifItemRead('CONTRACT_EXPIRING', contractExpiringCount);
             const isDlRead = isNotifItemRead('DL_EXPIRING', dlExpiringCount);
@@ -749,6 +768,7 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
             const activeCategoryCount =
               (pendingDevicesCount > 0 ? 1 : 0) +
+              (pendingCandidatesCount > 0 ? 1 : 0) +
               (dueNotebookTasksCount > 0 ? 1 : 0) +
               (contractExpiringCount > 0 ? 1 : 0) +
               (dlExpiringCount > 0 ? 1 : 0) +
@@ -760,6 +780,7 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
             const unreadNotifCount =
               (pendingDevicesCount > 0 && !isPendingDeviceRead ? 1 : 0) +
+              (pendingCandidatesCount > 0 && !isPendingCandidatesRead ? 1 : 0) +
               (dueNotebookTasksCount > 0 && !isNotebookRead ? 1 : 0) +
               (contractExpiringCount > 0 && !isContractRead ? 1 : 0) +
               (dlExpiringCount > 0 && !isDlRead ? 1 : 0) +
@@ -777,6 +798,8 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
               } else {
                 const next: Record<string, number | string> = {};
                 if (pendingDevicesCount > 0) next.PENDING_DEVICES = pendingDevicesSignature || pendingDevicesCount;
+                if (pendingCandidatesCount > 0)
+                  next.PENDING_CANDIDATES = pendingCandidatesSignature || pendingCandidatesCount;
                 if (dueNotebookTasksCount > 0) next.HR_NOTEBOOK_DUE = notebookSignature || dueNotebookTasksCount;
                 if (contractExpiringCount > 0) next.CONTRACT_EXPIRING = contractExpiringCount;
                 if (dlExpiringCount > 0) next.DL_EXPIRING = dlExpiringCount;
@@ -915,6 +938,95 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                                 </div>
                               ))}
                             </div>
+                          </div>
+                        </Link>
+                      )}
+
+                      {pendingCandidatesCount > 0 && (
+                        <Link
+                          href="/candidates?status=CANDIDATE_PENDING"
+                          onClick={() => {
+                            markNotifItemRead(
+                              'PENDING_CANDIDATES',
+                              pendingCandidatesCount,
+                              pendingCandidatesSignature
+                            );
+                            setIsNotifOpen(false);
+                          }}
+                          className={`p-3.5 flex items-start gap-3 transition block ${
+                            isPendingCandidatesRead
+                              ? 'bg-[#F8FAFC] opacity-75 hover:opacity-100'
+                              : 'bg-[#F1F8E9]/70 hover:bg-[#F1F8E9]'
+                          }`}
+                        >
+                          <div className="w-8 h-8 rounded-lg bg-[#8BC34A] text-[#0F1F0E] border border-[#7CB342] flex items-center justify-center shrink-0 mt-0.5">
+                            <UserPlus className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`text-[#0F172A] ${
+                                  isPendingCandidatesRead ? 'font-semibold' : 'font-bold'
+                                }`}
+                              >
+                                Ứng cử viên mới chờ liên hệ
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) =>
+                                  toggleNotifItemRead(
+                                    e,
+                                    'PENDING_CANDIDATES',
+                                    pendingCandidatesCount,
+                                    pendingCandidatesSignature
+                                  )
+                                }
+                                className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition cursor-pointer ${
+                                  isPendingCandidatesRead
+                                    ? 'bg-[#F1F5F9] text-[#64748B] border-[#E2E8F0]'
+                                    : 'bg-white text-[#2E7D32] border-[#8BC34A]'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    isPendingCandidatesRead ? 'bg-[#64748B]' : 'bg-[#2E7D32]'
+                                  }`}
+                                />
+                                {isPendingCandidatesRead ? 'Đã đọc' : `${pendingCandidatesCount} mới`}
+                              </button>
+                            </div>
+                            <div className="text-[#475569] mt-0.5 leading-relaxed">
+                              Có <strong className="text-[#2E7D32] font-mono">{pendingCandidatesCount}</strong> ứng cử viên từ Marketing chuyển về đơn vị đang ở trạng thái <strong>Chưa nộp hồ sơ</strong>:
+                            </div>
+                            {pendingCandidates.length > 0 && (
+                              <div className="mt-2 space-y-1.5">
+                                {pendingCandidates.slice(0, 4).map((c: any) => (
+                                  <div
+                                    key={c.id}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-white border border-[#C5E1A5] text-[11px]"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="font-bold text-[#0F172A] truncate">
+                                        {c.fullName}{' '}
+                                        <span className="font-mono font-semibold text-[#475569]">
+                                          ({c.phone})
+                                        </span>
+                                      </div>
+                                      {c.marketingNotes && (
+                                        <div className="text-[10px] text-[#64748B] truncate">
+                                          {c.marketingNotes}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {c.branchName && (
+                                      <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#F1F8E9] text-[#2E7D32] border border-[#C5E1A5] font-bold text-[10px]">
+                                        {c.branchName}
+                                      </span>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </Link>
                       )}
