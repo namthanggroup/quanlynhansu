@@ -498,6 +498,13 @@ export default function EmployeesPage() {
       return;
     }
 
+    const trimmedPhone = formData.phone.trim();
+    if (!trimmedPhone || trimmedPhone.replace(/\D/g, '').length < 8) {
+      setActiveModalTab('PERSONAL');
+      setFormError('Vui lòng nhập Số điện thoại hợp lệ của nhân viên (bắt buộc khi tạo mới).');
+      return;
+    }
+
     if (!formData.cccdNumber.trim() || !formData.cccdDate.trim() || !formData.cccdPlace.trim()) {
       setActiveModalTab('DOCS');
       setFormError('Vui lòng nhập đầy đủ Số CCCD, Ngày cấp CCCD và Nơi cấp CCCD (bắt buộc với tất cả nhân viên).');
@@ -1368,13 +1375,16 @@ export default function EmployeesPage() {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Số điện thoại</label>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Số điện thoại <span className="text-red-600">*</span>
+                        </label>
                         <input
-                          type="text"
+                          type="tel"
+                          required
                           placeholder="0912345678"
                           value={formData.phone}
                           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800"
+                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-[#8BC34A]"
                         />
                       </div>
                       <div>

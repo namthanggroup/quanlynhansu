@@ -1100,6 +1100,14 @@ export async function POST(req: Request) {
       );
     }
 
+    const trimmedPhone = String(phone || '').trim();
+    if (!trimmedPhone || trimmedPhone.replace(/\D/g, '').length < 8) {
+      return NextResponse.json(
+        { error: 'Vui lòng nhập Số điện thoại hợp lệ của nhân viên (bắt buộc khi tạo mới).' },
+        { status: 400 }
+      );
+    }
+
     const finalStaffSubGroup =
       typeof staffSubGroup === 'string' && staffSubGroup.trim()
         ? staffSubGroup.trim().toLocaleUpperCase('vi-VN')
@@ -1242,7 +1250,7 @@ export async function POST(req: Request) {
                 ethnicity,
                 religion,
                 nationality,
-                phone,
+                phone: trimmedPhone,
                 email,
                 addressPermanent,
                 addressCurrent,
