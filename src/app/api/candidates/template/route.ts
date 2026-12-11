@@ -81,6 +81,19 @@ export async function GET() {
     // =========================================================================
     // SHEET 2: DANH MỤC ĐƠN VỊ (NGUỒN CHO DROPDOWN) & HƯỚNG DẪN
     // =========================================================================
+    const defaultSources = [
+      'Facebook Tập đoàn Nam Thắng',
+      'Facebook Bác tài Xanh Taxi Nam Thắng',
+      'Tiktok Taxi điện Nam Thắng',
+      'Tiktok Bác tài Xanh Nam Thắng',
+      'Fanpage Tuyển dụng Nam Thắng',
+      'Zalo',
+      'TikTok',
+      'Website',
+      'Giới thiệu nội bộ',
+      'Tuyển trực tiếp',
+    ];
+
     const refSheet = workbook.addWorksheet('Danh_Muc_Don_Vi', {
       views: [{ state: 'frozen', ySplit: 1 }],
     });
@@ -90,6 +103,7 @@ export async function GET() {
       { header: 'Mã đơn vị', key: 'code', width: 14 },
       { header: 'Công ty pháp nhân', key: 'companyName', width: 40 },
       { header: '', key: 'spacer', width: 4 },
+      { header: 'Nguồn ứng viên (Gợi ý Dropdown)', key: 'sourceRef', width: 38 },
       { header: 'Hướng dẫn nhập File Excel', key: 'guide', width: 58 },
     ];
 
@@ -101,7 +115,7 @@ export async function GET() {
       cell.fill = {
         type: 'pattern',
         pattern: 'solid',
-        fgColor: { argb: colNumber === 5 ? 'FF0288D1' : 'FF558B2F' },
+        fgColor: { argb: colNumber === 6 ? 'FF0288D1' : 'FF558B2F' },
       };
       cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
     });
@@ -111,20 +125,22 @@ export async function GET() {
       '2. Cột A (Đơn vị tiếp nhận *): Bấm mũi tên xổ xuống để chọn đúng Chi nhánh / Đơn vị.',
       '3. Cột B (Họ và tên *): Nhập họ và tên ứng viên (hệ thống tự động chuẩn hóa IN HOA).',
       '4. Cột C (Số điện thoại *): Nhập số điện thoại (VD: 0901234567). Ô đã định dạng Text giữ số 0 đầu.',
-      '5. Cột D (Nguồn ứng viên): Nhập kênh tuyển dụng (VD: Facebook Bác tài Xanh Taxi Nam Thắng, Zalo, TikTok...).',
+      '5. Cột D (Nguồn ứng viên): Bấm mũi tên chọn nguồn có sẵn (Facebook Tập đoàn Nam Thắng, Tiktok Taxi điện Nam Thắng, Tiktok Bác tài Xanh Nam Thắng...) hoặc tự gõ nguồn khác.',
       '6. Cột E (Ghi chú): Ghi chú bổ sung nếu có (VD: Có bằng B2, kinh nghiệm 2 năm...).',
       '7. Trạng thái mặc định sau khi Import là "Chưa nộp hồ sơ" và tự động báo chuông cho Nhân sự đơn vị.',
     ];
 
-    const maxRefRows = Math.max(unitList.length, guides.length, 1);
+    const maxRefRows = Math.max(unitList.length, defaultSources.length, guides.length, 1);
     for (let i = 0; i < maxRefRows; i++) {
       const u = unitList[i];
+      const s = defaultSources[i];
       const g = guides[i];
       const row = refSheet.addRow({
         label: u ? u.label : '',
         code: u ? u.code : '',
         companyName: u ? u.companyName : '',
         spacer: '',
+        sourceRef: s || '',
         guide: g || '',
       });
       row.height = 21;
@@ -138,7 +154,7 @@ export async function GET() {
           vertical: 'middle',
           horizontal: colNumber === 2 ? 'center' : 'left',
         };
-        if (colNumber <= 3 && u) {
+        if ((colNumber <= 3 && u) || (colNumber === 5 && s)) {
           cell.border = {
             top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
             left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
@@ -150,6 +166,7 @@ export async function GET() {
     }
 
     const lastUnitRow = Math.max(2, unitList.length + 1);
+    const lastSourceRow = Math.max(2, defaultSources.length + 1);
 
     // Áp dụng định dạng Text (@) & Dropdown Data Validation cho 500 dòng nhập liệu trên Sheet 1
     for (let r = 2; r <= 501; r++) {
@@ -185,6 +202,16 @@ export async function GET() {
           error: 'Vui lòng bấm mũi tên xổ xuống để chọn Đơn vị tiếp nhận hợp lệ.',
         };
       }
+
+      row.getCell(4).dataValidation = {
+        type: 'list',
+        allowBlank: true,
+        formulae: [`Danh_Muc_Don_Vi!$E$2:$E$${lastSourceRow}`],
+        showInputMessage: true,
+        promptTitle: 'Chọn hoặc nhập Nguồn ứng viên',
+        prompt: 'Bấm mũi tên để chọn nguồn có sẵn hoặc tự gõ nguồn tuyển dụng khác.',
+        showErrorMessage: false,
+      };
     }
 
     const buffer = await workbook.xlsx.writeBuffer();

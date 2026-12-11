@@ -46,7 +46,10 @@ type CandidateStatusCode =
   | 'CANDIDATE_REJECTED';
 
 const DEFAULT_SOURCE_SUGGESTIONS = [
+  'Facebook Tập đoàn Nam Thắng',
   'Facebook Bác tài Xanh Taxi Nam Thắng',
+  'Tiktok Taxi điện Nam Thắng',
+  'Tiktok Bác tài Xanh Nam Thắng',
   'Fanpage Tuyển dụng Nam Thắng',
   'Zalo',
   'TikTok',
@@ -291,15 +294,15 @@ export default function CandidatesPage() {
   const todayVNDisplay = formatVNDate(new Date(), '');
 
   const sourceSuggestions = useMemo(() => {
-    return Array.from(new Set([...distinctSources, ...DEFAULT_SOURCE_SUGGESTIONS]));
+    return Array.from(new Set([...DEFAULT_SOURCE_SUGGESTIONS, ...distinctSources]));
   }, [distinctSources]);
 
   const sourceFilterOptions = useMemo(() => {
     return [
       { value: 'ALL', label: 'Tất cả nguồn ứng viên' },
-      ...distinctSources.map((s) => ({ value: s, label: s })),
+      ...sourceSuggestions.map((s) => ({ value: s, label: s })),
     ];
-  }, [distinctSources]);
+  }, [sourceSuggestions]);
 
   const parseUnitSelection = (val: string): { companyId?: string; branchId?: string } => {
     if (!val || val === 'ALL') return {};
@@ -1552,7 +1555,7 @@ export default function CandidatesPage() {
               list="candidate-source-suggestions"
               value={formSource}
               onChange={(e) => setFormSource(e.target.value)}
-              placeholder="VD: Facebook Bác tài Xanh Taxi Nam Thắng, Zalo, TikTok..."
+              placeholder="Chọn bên dưới hoặc nhập nguồn (VD: Facebook Tập đoàn Nam Thắng...)"
               className="nt-input"
             />
             <datalist id="candidate-source-suggestions">
@@ -1560,6 +1563,25 @@ export default function CandidatesPage() {
                 <option key={src} value={src} />
               ))}
             </datalist>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {DEFAULT_SOURCE_SUGGESTIONS.map((src) => {
+                const active = formSource.trim() === src;
+                return (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => setFormSource(active ? '' : src)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
+                      active
+                        ? 'bg-[#8BC34A] text-[#0F1F0E] border-[#7CB342]'
+                        : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:bg-[#F1F8E9] hover:border-[#AED581]'
+                    }`}
+                  >
+                    {src}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div>
