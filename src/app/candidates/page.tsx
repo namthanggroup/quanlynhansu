@@ -551,7 +551,7 @@ export default function CandidatesPage() {
   const handleDownloadTemplate = async () => {
     setDownloadingTemplate(true);
     try {
-      const res = await fetch('/api/candidates/template', { cache: 'no-store' });
+      const res = await fetch(`/api/candidates/template?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) {
         const err = await res.json().catch(() => null);
         throw new Error(err?.error || 'Không thể tải file Excel mẫu');
@@ -813,7 +813,7 @@ export default function CandidatesPage() {
                 isLoading={downloadingTemplate}
                 leftIcon={<FileSpreadsheet className="w-4 h-4 text-[#0288D1]" />}
                 onClick={handleDownloadTemplate}
-                title="Tải file Excel mẫu có sẵn Dropdown chọn Đơn vị tiếp nhận"
+                title="Tải file Excel mẫu có sẵn Dropdown chọn Đơn vị tiếp nhận & Nguồn ứng viên"
               >
                 Excel mẫu
               </Button>
@@ -1639,7 +1639,7 @@ export default function CandidatesPage() {
             <div className="space-y-0.5">
               <div className="font-bold text-[#1B5E20]">Bước 1: Tải File Excel mẫu chuẩn</div>
               <p className="text-[11px] text-[#33691E]">
-                Cột <strong>Đơn vị tiếp nhận *</strong> trong file mẫu đã gắn sẵn mũi tên Dropdown chọn Chi nhánh / Công ty.
+                Cột <strong>Đơn vị tiếp nhận *</strong> và <strong>Nguồn ứng viên</strong> trong file mẫu đều đã gắn sẵn mũi tên Dropdown để chọn nhanh.
               </p>
             </div>
             <Button

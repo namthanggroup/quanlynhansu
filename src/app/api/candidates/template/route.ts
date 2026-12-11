@@ -5,6 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { verifyToken, isMarketingRole } from '@/lib/auth';
 import { getAvailableUnitsForCandidateUser } from '@/lib/candidates';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const cookieStore = await cookies();
@@ -94,6 +96,16 @@ export async function GET() {
       'Tuyển trực tiếp',
     ];
 
+    const existingSourceRows = await prisma.candidate.findMany({
+      where: { source: { not: null } },
+      select: { source: true },
+      distinct: ['source'],
+    });
+    const dbSources = existingSourceRows
+      .map((r) => String(r.source || '').trim())
+      .filter(Boolean);
+    const sourceList = Array.from(new Set([...defaultSources, ...dbSources]));
+
     const refSheet = workbook.addWorksheet('Danh_Muc_Don_Vi', {
       views: [{ state: 'frozen', ySplit: 1 }],
     });
@@ -122,18 +134,18 @@ export async function GET() {
 
     const guides = [
       '1. Nhập dữ liệu tại Sheet "Nhap_Ung_Cu_Vien" bắt đầu từ dòng số 2.',
-      '2. Cột A (Đơn vị tiếp nhận *): Bấm mũi tên xổ xuống để chọn đúng Chi nhánh / Đơn vị.',
+      '2. Cột A (Đơn vị tiếp nhận *): Bấm mũi tên Dropdown bên phải ô để chọn đúng Chi nhánh / Đơn vị.',
       '3. Cột B (Họ và tên *): Nhập họ và tên ứng viên (hệ thống tự động chuẩn hóa IN HOA).',
       '4. Cột C (Số điện thoại *): Nhập số điện thoại (VD: 0901234567). Ô đã định dạng Text giữ số 0 đầu.',
-      '5. Cột D (Nguồn ứng viên): Bấm mũi tên chọn nguồn có sẵn (Facebook Tập đoàn Nam Thắng, Tiktok Taxi điện Nam Thắng, Tiktok Bác tài Xanh Nam Thắng...) hoặc tự gõ nguồn khác.',
+      '5. Cột D (Nguồn ứng viên): Bấm mũi tên Dropdown bên phải ô để chọn Nguồn ứng viên từ danh mục.',
       '6. Cột E (Ghi chú): Ghi chú bổ sung nếu có (VD: Có bằng B2, kinh nghiệm 2 năm...).',
       '7. Trạng thái mặc định sau khi Import là "Chưa nộp hồ sơ" và tự động báo chuông cho Nhân sự đơn vị.',
     ];
 
-    const maxRefRows = Math.max(unitList.length, defaultSources.length, guides.length, 1);
+    const maxRefRows = Math.max(unitList.length, sourceList.length, guides.length, 1);
     for (let i = 0; i < maxRefRows; i++) {
       const u = unitList[i];
-      const s = defaultSources[i];
+      const s = sourceList[i];
       const g = guides[i];
       const row = refSheet.addRow({
         label: u ? u.label : '',
@@ -166,9 +178,9 @@ export async function GET() {
     }
 
     const lastUnitRow = Math.max(2, unitList.length + 1);
-    const lastSourceRow = Math.max(2, defaultSources.length + 1);
+    const lastSourceRow = Math.max(2, sourceList.length + 1);
 
-    // Áp dụng định dạng Text (@) & Dropdown Data Validation cho 500 dòng nhập liệu trên Sheet 1
+    // Áp dụng định dạng Text (@) cho 500 dòng nhập liệu trên Sheet 1
     for (let r = 2; r <= 501; r++) {
       const row = inputSheet.getRow(r);
       row.height = 21;
@@ -187,9 +199,13 @@ export async function GET() {
           right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
         };
       }
+    }
 
+    // Khai báo Data Validation theo dải liền mạch (tránh lỗi tách trùng sqref A10:A501 / D10:D501 của ExcelJS)
+    const dvModel = (inputSheet as any).dataValidations?.model;
+    if (dvModel) {
       if (unitList.length > 0) {
-        row.getCell(1).dataValidation = {
+        dvModel['A2:A501'] = {
           type: 'list',
           allowBlank: true,
           formulae: [`Danh_Muc_Don_Vi!$A$2:$A$${lastUnitRow}`],
@@ -203,15 +219,20 @@ export async function GET() {
         };
       }
 
-      row.getCell(4).dataValidation = {
-        type: 'list',
-        allowBlank: true,
-        formulae: [`Danh_Muc_Don_Vi!$E$2:$E$${lastSourceRow}`],
-        showInputMessage: true,
-        promptTitle: 'Chọn hoặc nhập Nguồn ứng viên',
-        prompt: 'Bấm mũi tên để chọn nguồn có sẵn hoặc tự gõ nguồn tuyển dụng khác.',
-        showErrorMessage: false,
-      };
+      if (sourceList.length > 0) {
+        dvModel['D2:D501'] = {
+          type: 'list',
+          allowBlank: true,
+          formulae: [`Danh_Muc_Don_Vi!$E$2:$E$${lastSourceRow}`],
+          showInputMessage: true,
+          promptTitle: 'Chọn Nguồn ứng viên',
+          prompt: 'Bấm mũi tên bên phải ô để chọn Nguồn ứng viên từ danh sách.',
+          showErrorMessage: true,
+          errorStyle: 'warning',
+          errorTitle: 'Nguồn ngoài danh mục gợi ý',
+          error: 'Nguồn này chưa có trong danh mục mặc định. Bấm Yes nếu bạn vẫn muốn dùng nguồn tự nhập này, hoặc No để chọn lại từ Dropdown.',
+        };
+      }
     }
 
     const buffer = await workbook.xlsx.writeBuffer();
@@ -221,6 +242,7 @@ export async function GET() {
       headers: {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'Content-Disposition': 'attachment; filename="Mau_Import_Ung_Cu_Vien.xlsx"',
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
       },
     });
   } catch (error: any) {
