@@ -262,12 +262,12 @@ const GUIDE_SECTIONS: GuideSection[] = [
   {
     id: 'branches-documents-forms',
     audience: 'BRANCH_HR',
-    title: '8. Quản lý Chi nhánh, Văn bản Ban hành & Biểu mẫu',
-    subtitle: 'Cập nhật người đại diện ký hợp đồng, tra cứu văn bản nội bộ và kho biểu mẫu',
+    title: '8. Quản lý Chi nhánh & Kho Biểu mẫu',
+    subtitle: 'Cập nhật người đại diện ký hợp đồng và tải các biểu mẫu nhân sự chuẩn',
     href: '/branches',
     icon: Building2,
     summary:
-      'Cập nhật thông tin liên hệ, người đại diện/ủy quyền ký hợp đồng của chi nhánh và tải các văn bản, biểu mẫu nhân sự chuẩn.',
+      'Cập nhật thông tin liên hệ, người đại diện/ủy quyền ký hợp đồng của chi nhánh và tải các biểu mẫu nhân sự chuẩn.',
     steps: [
       {
         title: 'Cập nhật Người ký hợp đồng & Thông tin liên hệ Chi nhánh',
@@ -275,9 +275,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           'Tại mục "Quản lý Chi nhánh", bấm "Sửa" trên dòng chi nhánh để cập nhật Số điện thoại, Email, Địa chỉ và Họ tên/Chức vụ Người đại diện hoặc Người được ủy quyền ký hợp đồng. (Lưu ý: Mã chi nhánh và Tên chi nhánh được khóa cố định đối với tài khoản chi nhánh).',
       },
       {
-        title: 'Văn bản ban hành & Quản lý Biểu mẫu',
+        title: 'Quản lý Biểu mẫu',
         detail:
-          'Truy cập "Văn bản ban hành" để xem và tải các quyết định, thông báo nội bộ mới nhất; truy cập "Quản lý Biểu mẫu" để tải các mẫu đơn xin nghỉ phép, biên bản bàn giao, mẫu cam kết chuẩn của Tập đoàn.',
+          'Truy cập "Quản lý Biểu mẫu" để tải các mẫu đơn xin nghỉ phép, biên bản bàn giao, mẫu cam kết chuẩn của Tập đoàn.',
       },
     ],
   },

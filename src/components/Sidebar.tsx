@@ -14,7 +14,6 @@ import {
   FileSignature,
   Shirt,
   ArrowRightLeft,
-  FileText,
   ShieldCheck,
   Braces,
   UserCog,
@@ -70,12 +69,11 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'contracts-docs',
-    label: 'Hợp đồng & Văn bản',
+    label: 'Hợp đồng & Biểu mẫu',
     items: [
       { name: 'Hợp đồng & phụ lục', subtitle: 'Quản lý & xuất PDF/DOCX', href: '/contracts', icon: FileSignature, subUserAllowed: true },
       { name: 'Khai báo Mẫu hợp đồng', subtitle: 'Mẫu Word đa công ty', href: '/contract-templates', icon: FileCheck, systemAdminOnly: true },
       { name: 'Danh sách biến hợp đồng', subtitle: 'Từ điển biến trộn mẫu', href: '/contract-variables', icon: Braces, systemAdminOnly: true },
-      { name: 'Văn bản ban hành', subtitle: 'Quyết định & thông báo nội bộ', href: '/documents', icon: FileText, subUserAllowed: true },
       { name: 'Quản lý Biểu mẫu', subtitle: 'Kho biểu mẫu nhân sự chuẩn', href: '/form-templates', icon: FolderDown, subUserAllowed: true },
     ],
   },

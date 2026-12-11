@@ -28,6 +28,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Retired module: Văn bản ban hành (/documents)
+  if (pathname === '/documents' || pathname.startsWith('/documents/')) {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+  if (pathname === '/api/documents' || pathname.startsWith('/api/documents/')) {
+    return NextResponse.json({ error: 'Phân hệ Văn bản ban hành đã ngừng sử dụng.' }, { status: 410 });
+  }
+
   const token = request.cookies.get('token')?.value;
   if (!token) {
     return NextResponse.next();
