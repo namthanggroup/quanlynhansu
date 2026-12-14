@@ -1290,7 +1290,7 @@ export default function UsersPage() {
                 Danh sách thiết bị &amp; trình duyệt đã ghi nhận ({filteredRecordedDevices.length})
               </div>
               <div className="text-[11px] text-[#64748B]">
-                Tự động thu hồi nếu quá 7 ngày không hoạt động hoặc hết hạn ca trực 8 giờ
+                Thiết bị duyệt cố định được ghi nhớ lâu dài · Ca trực tạm thời tự động thu hồi sau 8 giờ
               </div>
             </div>
           </div>

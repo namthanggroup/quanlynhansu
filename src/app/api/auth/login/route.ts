@@ -14,6 +14,7 @@ import {
   createSignedPayload,
   generateVerifyCode,
   getClientIp,
+  getDeviceBindEntry,
   invalidateDeviceSessionCache,
   isDirectLocalhost,
   recordFailedAttempt,
@@ -148,7 +149,9 @@ export async function POST(req: Request) {
       const session = await buildApprovedUserSession(
         user.id,
         deviceId || undefined,
-        hwFingerprint || undefined
+        hwFingerprint || undefined,
+        null,
+        incomingBindCookie
       );
       if (!session) {
         return NextResponse.json({ error: 'Không thể khởi tạo phiên đăng nhập' }, { status: 500 });
@@ -246,7 +249,11 @@ export async function POST(req: Request) {
 
     await runDeviceLifecycleSweep(user.id);
 
-    const existingDevice = await prisma.userDevice.findUnique({
+    const cookieStore = await cookies();
+    const incomingBindCookie = cookieStore.get(COOKIE_DEVICE_BIND)?.value;
+    const now = new Date();
+
+    let existingDevice = await prisma.userDevice.findUnique({
       where: {
         username_deviceId: {
           username: user.email,
@@ -255,13 +262,62 @@ export async function POST(req: Request) {
       },
     });
 
-    const now = new Date();
+    let recoveredViaBindCookie = false;
+
+    // Tự động khôi phục thiết bị đã duyệt trên cùng trình duyệt (VD: Safari ITP xóa IndexedDB làm đổi deviceId,
+    // nhưng trình duyệt vẫn giữ Cookie bảo mật HttpOnly 10 năm do Server ký cho đúng tài khoản này).
+    if (!existingDevice || existingDevice.deviceStatus !== 'APPROVED') {
+      const boundEntry = getDeviceBindEntry(incomingBindCookie, user.email);
+      if (boundEntry?.d && boundEntry.d !== deviceId) {
+        const boundApprovedDevice = await prisma.userDevice.findUnique({
+          where: {
+            username_deviceId: {
+              username: user.email,
+              deviceId: boundEntry.d,
+            },
+          },
+        });
+
+        if (
+          boundApprovedDevice &&
+          boundApprovedDevice.deviceStatus === 'APPROVED' &&
+          (!boundApprovedDevice.expiresAt || boundApprovedDevice.expiresAt > now)
+        ) {
+          if (existingDevice && existingDevice.id !== boundApprovedDevice.id) {
+            await prisma.userDevice.delete({ where: { id: existingDevice.id } }).catch(() => {});
+          }
+          existingDevice = await prisma.userDevice.update({
+            where: { id: boundApprovedDevice.id },
+            data: {
+              deviceId,
+              publicKey,
+              keyMode,
+              hwFingerprint,
+              lastSeenAt: now,
+              ipAddress: ip,
+              deviceName,
+              browserInfo,
+              osInfo,
+              gpuInfo,
+              screenInfo,
+            },
+          });
+          recoveredViaBindCookie = true;
+        }
+      }
+    }
 
     if (existingDevice && existingDevice.deviceStatus === 'APPROVED') {
-      if (existingDevice.publicKey) {
+      const activeDeviceId = existingDevice.deviceId;
+      const hasValidBindCookie =
+        recoveredViaBindCookie ||
+        verifyDeviceBindCookie(incomingBindCookie, user.email, activeDeviceId);
+
+      let shouldRotatePublicKey = false;
+      if (!recoveredViaBindCookie && existingDevice.publicKey) {
         const storedSigOk = verifyDeviceSignature({
           username: user.email,
-          deviceId,
+          deviceId: activeDeviceId,
           hwFingerprint,
           timestamp,
           signature,
@@ -269,14 +325,23 @@ export async function POST(req: Request) {
           keyMode: existingDevice.keyMode || keyMode,
         });
         if (!storedSigOk.ok) {
-          return NextResponse.json(
-            { error: 'Khóa bảo mật trình duyệt không khớp với thiết bị đã đăng ký.' },
-            { status: 403 }
-          );
+          if (hasValidBindCookie) {
+            // Khóa IndexedDB vừa được khởi tạo lại trên đúng trình duyệt có HttpOnly Cookie đã duyệt
+            shouldRotatePublicKey = true;
+          } else {
+            return NextResponse.json(
+              { error: 'Khóa bảo mật trình duyệt không khớp với thiết bị đã đăng ký.' },
+              { status: 403 }
+            );
+          }
         }
       }
 
-      if (existingDevice.hwFingerprint !== hwFingerprint) {
+      if (
+        existingDevice.hwFingerprint !== hwFingerprint &&
+        existingDevice.keyMode === 'FALLBACK_TOKEN' &&
+        !hasValidBindCookie
+      ) {
         await prisma.userDevice.update({
           where: { id: existingDevice.id },
           data: {
@@ -294,21 +359,31 @@ export async function POST(req: Request) {
         );
       }
 
-      await prisma.userDevice.update({
-        where: { id: existingDevice.id },
-        data: {
-          lastSeenAt: now,
-          ipAddress: ip,
-          deviceName,
-          browserInfo,
-          osInfo,
-          gpuInfo,
-          screenInfo,
-        },
-      });
+      if (!recoveredViaBindCookie) {
+        await prisma.userDevice.update({
+          where: { id: existingDevice.id },
+          data: {
+            lastSeenAt: now,
+            ipAddress: ip,
+            hwFingerprint,
+            deviceName,
+            browserInfo,
+            osInfo,
+            gpuInfo,
+            screenInfo,
+            ...(shouldRotatePublicKey ? { publicKey, keyMode } : {}),
+          },
+        });
+      }
       invalidateDeviceSessionCache(user.id);
 
-      const session = await buildApprovedUserSession(user.id, deviceId, hwFingerprint);
+      const session = await buildApprovedUserSession(
+        user.id,
+        activeDeviceId,
+        hwFingerprint,
+        null,
+        incomingBindCookie
+      );
       if (!session) {
         return NextResponse.json({ error: 'Tài khoản không khả dụng' }, { status: 403 });
       }

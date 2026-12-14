@@ -15,6 +15,7 @@ export async function GET(req: Request) {
   try {
     const cookieStore = await cookies();
     const rawPending = cookieStore.get(COOKIE_PENDING_DEVICE)?.value;
+    const incomingBindCookie = cookieStore.get(COOKIE_DEVICE_BIND)?.value;
     const pending = verifySignedPayload<{
       userId: string;
       email: string;
@@ -46,7 +47,9 @@ export async function GET(req: Request) {
       const session = await buildApprovedUserSession(
         pending.userId,
         device.deviceId,
-        device.hwFingerprint
+        device.hwFingerprint,
+        null,
+        incomingBindCookie
       );
       if (!session) {
         return NextResponse.json({ status: 'REVOKED', revokeReason: 'Tài khoản đã bị khóa.' });

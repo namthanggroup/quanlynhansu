@@ -30,7 +30,7 @@ export async function ensureDeviceGuardScript(): Promise<void> {
       }
 
       const script = document.createElement('script');
-      script.src = '/js/device-guard.js';
+      script.src = '/js/device-guard.js?v=2';
       script.async = true;
       script.setAttribute('data-nt-device-guard', '1');
       script.onload = () => resolve();

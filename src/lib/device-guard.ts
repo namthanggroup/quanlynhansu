@@ -162,12 +162,89 @@ export function verifySignedPayload<T = any>(token: string | undefined | null): 
   }
 }
 
-export function createDeviceBindCookieValue(username: string, deviceId: string, hwFingerprint: string): string {
-  return createSignedPayload({
-    u: username.trim().toLowerCase(),
+export interface DeviceBindEntry {
+  d: string;
+  hw: string;
+  iat: number;
+}
+
+interface DeviceBindCookiePayload {
+  v?: number;
+  u?: string;
+  d?: string;
+  hw?: string;
+  iat?: number;
+  m?: Record<string, DeviceBindEntry>;
+}
+
+const MAX_BOUND_ACCOUNTS_PER_BROWSER = 12;
+
+export function parseDeviceBindMap(cookieVal: string | undefined | null): Record<string, DeviceBindEntry> {
+  const data = verifySignedPayload<DeviceBindCookiePayload>(cookieVal);
+  if (!data) return {};
+  const map: Record<string, DeviceBindEntry> = {};
+  if (data.m && typeof data.m === 'object') {
+    for (const [k, entry] of Object.entries(data.m)) {
+      if (entry && typeof entry.d === 'string' && entry.d) {
+        map[k.trim().toLowerCase()] = {
+          d: entry.d,
+          hw: typeof entry.hw === 'string' ? entry.hw : '',
+          iat: Number(entry.iat) || 0,
+        };
+      }
+    }
+  }
+  if (typeof data.u === 'string' && data.u && typeof data.d === 'string' && data.d) {
+    const cleanLegacyUser = data.u.trim().toLowerCase();
+    if (!map[cleanLegacyUser]) {
+      map[cleanLegacyUser] = {
+        d: data.d,
+        hw: typeof data.hw === 'string' ? data.hw : '',
+        iat: Number(data.iat) || 0,
+      };
+    }
+  }
+  return map;
+}
+
+export function getDeviceBindEntry(
+  cookieVal: string | undefined | null,
+  username: string
+): DeviceBindEntry | null {
+  const cleanUser = String(username || '').trim().toLowerCase();
+  if (!cleanUser) return null;
+  const map = parseDeviceBindMap(cookieVal);
+  return map[cleanUser] || null;
+}
+
+export function createDeviceBindCookieValue(
+  username: string,
+  deviceId: string,
+  hwFingerprint: string,
+  existingCookieVal?: string | null
+): string {
+  const cleanUser = username.trim().toLowerCase();
+  const now = Date.now();
+  const map = parseDeviceBindMap(existingCookieVal);
+  map[cleanUser] = {
     d: deviceId,
     hw: hwFingerprint,
-    iat: Date.now(),
+    iat: now,
+  };
+
+  const sortedEntries = Object.entries(map)
+    .sort((a, b) => (b[1].iat || 0) - (a[1].iat || 0))
+    .slice(0, MAX_BOUND_ACCOUNTS_PER_BROWSER);
+
+  const trimmedMap: Record<string, DeviceBindEntry> = Object.fromEntries(sortedEntries);
+
+  return createSignedPayload({
+    v: 2,
+    u: cleanUser,
+    d: deviceId,
+    hw: hwFingerprint,
+    iat: now,
+    m: trimmedMap,
   });
 }
 
@@ -175,13 +252,11 @@ export function verifyDeviceBindCookie(
   cookieVal: string | undefined | null,
   expectedUsername: string,
   expectedDeviceId: string,
-  expectedHwFingerprint?: string
+  _expectedHwFingerprint?: string
 ): boolean {
-  const data = verifySignedPayload<{ u: string; d: string; hw: string }>(cookieVal);
-  if (!data) return false;
-  if (data.u !== expectedUsername.trim().toLowerCase()) return false;
-  if (data.d !== expectedDeviceId) return false;
-  if (expectedHwFingerprint && data.hw !== expectedHwFingerprint) return false;
+  const entry = getDeviceBindEntry(cookieVal, expectedUsername);
+  if (!entry) return false;
+  if (entry.d !== expectedDeviceId) return false;
   return true;
 }
 
@@ -379,37 +454,24 @@ export function saveRecoveryCodeBackupFile(email: string, recoveryCode: string) 
 }
 
 // ============================================================================
-// 6. LIFECYCLE SWEEP (8H SHIFT EXPIRY & 7-DAY IDLE AUTO-REVOKE)
+// 6. LIFECYCLE SWEEP (8H TEMPORARY SHIFT EXPIRY ONLY — PERMANENT DEVICES STAY APPROVED)
 // ============================================================================
 export async function runDeviceLifecycleSweep(userId?: string) {
   const now = new Date();
-  const sevenDaysAgo = new Date(now.getTime() - SEVEN_DAYS_MS);
   const baseWhere = userId ? { userId, deviceStatus: 'APPROVED' } : { deviceStatus: 'APPROVED' };
 
-  const [expiredShiftRes, idleRes] = await Promise.all([
-    prisma.userDevice.updateMany({
-      where: {
-        ...baseWhere,
-        expiresAt: { not: null, lte: now },
-      },
-      data: {
-        deviceStatus: 'REVOKED',
-        revokeReason: 'Hết thời hạn cấp phép tạm thời (8h)',
-      },
-    }),
-    prisma.userDevice.updateMany({
-      where: {
-        ...baseWhere,
-        lastSeenAt: { lte: sevenDaysAgo },
-      },
-      data: {
-        deviceStatus: 'REVOKED',
-        revokeReason: 'Tự động thu hồi do quá 7 ngày không đăng nhập',
-      },
-    }),
-  ]);
+  const expiredShiftRes = await prisma.userDevice.updateMany({
+    where: {
+      ...baseWhere,
+      expiresAt: { not: null, lte: now },
+    },
+    data: {
+      deviceStatus: 'REVOKED',
+      revokeReason: 'Hết thời hạn cấp phép tạm thời (8h)',
+    },
+  });
 
-  if (expiredShiftRes.count > 0 || idleRes.count > 0) {
+  if (expiredShiftRes.count > 0) {
     invalidateDeviceSessionCache(userId);
   }
 }
@@ -425,7 +487,8 @@ export async function buildApprovedUserSession(
   userId: string,
   deviceId?: string,
   hwFingerprint?: string,
-  impersonatorAdmin?: { id: string; email: string; fullName: string } | null
+  impersonatorAdmin?: { id: string; email: string; fullName: string } | null,
+  existingBindCookieValue?: string | null
 ): Promise<{
   token: string;
   bindCookie: string;
@@ -514,7 +577,7 @@ export async function buildApprovedUserSession(
 
   const bindCookie =
     !impersonatorAdmin && deviceId && hwFingerprint
-      ? createDeviceBindCookieValue(user.email, deviceId, hwFingerprint)
+      ? createDeviceBindCookieValue(user.email, deviceId, hwFingerprint, existingBindCookieValue)
       : '';
 
   if (!impersonatorAdmin) {
@@ -668,31 +731,8 @@ export async function validateActiveDeviceSession(
     return res;
   }
 
-  if (
-    device.deviceStatus === 'APPROVED' &&
-    device.lastSeenAt &&
-    now.getTime() - device.lastSeenAt.getTime() > SEVEN_DAYS_MS
-  ) {
-    await prisma.userDevice.update({
-      where: { id: device.id },
-      data: {
-        deviceStatus: 'REVOKED',
-        revokeReason: 'Tự động thu hồi do quá 7 ngày không đăng nhập',
-      },
-    });
-    const res = { valid: false, reason: 'DEVICE_IDLE_7D' };
-    sessionCache.set(cacheKey, { ...res, expiresAtMs: nowMs + 2500 });
-    return res;
-  }
-
   if (device.deviceStatus !== 'APPROVED') {
     const res = { valid: false, reason: 'DEVICE_REVOKED' };
-    sessionCache.set(cacheKey, { ...res, expiresAtMs: nowMs + 2500 });
-    return res;
-  }
-
-  if (payload.hwFingerprint && device.hwFingerprint !== payload.hwFingerprint) {
-    const res = { valid: false, reason: 'HW_FINGERPRINT_MISMATCH' };
     sessionCache.set(cacheKey, { ...res, expiresAtMs: nowMs + 2500 });
     return res;
   }

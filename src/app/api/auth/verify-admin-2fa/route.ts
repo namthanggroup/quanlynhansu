@@ -96,10 +96,13 @@ export async function POST(req: Request) {
     clearFailedAttempts(ip);
     invalidateDeviceSessionCache(user.id);
 
+    const incomingBindCookie = cookieStore.get(COOKIE_DEVICE_BIND)?.value;
     const session = await buildApprovedUserSession(
       user.id,
       challenge.deviceId,
-      challenge.hwFingerprint
+      challenge.hwFingerprint,
+      null,
+      incomingBindCookie
     );
     if (!session) {
       return NextResponse.json({ error: 'Không thể khởi tạo phiên làm việc' }, { status: 500 });

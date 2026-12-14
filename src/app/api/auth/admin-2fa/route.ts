@@ -97,10 +97,13 @@ export async function POST(req: Request) {
       // Trust & bind the current Admin browser immediately via signed cookie
       let updatedSession: Awaited<ReturnType<typeof buildApprovedUserSession>> = null;
       if (currentDevice?.device_id && currentDevice?.hw_fingerprint) {
+        const incomingBindCookie = (await cookies()).get(COOKIE_DEVICE_BIND)?.value;
         updatedSession = await buildApprovedUserSession(
           user.id,
           currentDevice.device_id,
-          currentDevice.hw_fingerprint
+          currentDevice.hw_fingerprint,
+          null,
+          incomingBindCookie
         );
       }
 

@@ -9,6 +9,52 @@
   var STORE_NAME = 'device_identity';
   var RECORD_KEY = 'primary_device_key_v1';
   var FALLBACK_LS_KEY = 'nt_device_fallback_v1';
+  var BACKUP_DEVICE_ID_KEY = 'nt_device_id_backup_v1';
+  var BACKUP_DEVICE_COOKIE = 'nt_device_id_v1';
+
+  function readBackupDeviceId() {
+    try {
+      if (global.localStorage) {
+        var lsId = global.localStorage.getItem(BACKUP_DEVICE_ID_KEY);
+        if (lsId && /^nt[df]_[a-f0-9]{16,64}$/i.test(lsId.trim())) {
+          return lsId.trim();
+        }
+      }
+    } catch (e) {}
+    try {
+      if (typeof document !== 'undefined' && document.cookie) {
+        var parts = document.cookie.split(';');
+        for (var i = 0; i < parts.length; i++) {
+          var kv = parts[i].trim();
+          if (kv.indexOf(BACKUP_DEVICE_COOKIE + '=') === 0) {
+            var val = decodeURIComponent(kv.slice(BACKUP_DEVICE_COOKIE.length + 1)).trim();
+            if (/^nt[df]_[a-f0-9]{16,64}$/i.test(val)) {
+              return val;
+            }
+          }
+        }
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  function writeBackupDeviceId(deviceId) {
+    if (!deviceId) return;
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(BACKUP_DEVICE_ID_KEY, deviceId);
+      }
+    } catch (e) {}
+    try {
+      if (typeof document !== 'undefined') {
+        document.cookie =
+          BACKUP_DEVICE_COOKIE +
+          '=' +
+          encodeURIComponent(deviceId) +
+          '; path=/; max-age=315360000; SameSite=Lax';
+      }
+    } catch (e) {}
+  }
 
   function bufToBase64(buffer) {
     var bytes = new Uint8Array(buffer);
@@ -313,6 +359,7 @@
           existing.publicKeySpki &&
           existing.keyMode === 'WEBCRYPTO'
         ) {
+          writeBackupDeviceId(existing.deviceId);
           return existing;
         }
 
@@ -322,14 +369,17 @@
           ['sign', 'verify']
         );
         var spkiBuf = await global.crypto.subtle.exportKey('spki', keyPair.publicKey);
+        var preservedId = readBackupDeviceId();
+        var nextDeviceId = preservedId || 'ntd_' + randomHex(16);
         var record = {
-          deviceId: 'ntd_' + randomHex(16),
+          deviceId: nextDeviceId,
           keyMode: 'WEBCRYPTO',
           privateKey: keyPair.privateKey,
           publicKeySpki: bufToBase64(spkiBuf),
           createdAt: new Date().toISOString(),
         };
         await idbPut(db, RECORD_KEY, record);
+        writeBackupDeviceId(nextDeviceId);
         return record;
       } catch (e) {
         // Fallback if IndexedDB or WebCrypto blocked
@@ -345,6 +395,7 @@
       try {
         var parsed = JSON.parse(savedRaw);
         if (parsed && parsed.deviceId && parsed.secretToken) {
+          writeBackupDeviceId(parsed.deviceId);
           return {
             deviceId: parsed.deviceId,
             keyMode: 'FALLBACK_TOKEN',
@@ -357,8 +408,9 @@
 
     var secretToken = randomHex(32);
     var tokenHash = await sha256Hex('NT_FALLBACK_COMMIT:' + secretToken);
+    var fbDeviceId = readBackupDeviceId() || 'ntf_' + randomHex(16);
     var fb = {
-      deviceId: 'ntf_' + randomHex(16),
+      deviceId: fbDeviceId,
       keyMode: 'FALLBACK_TOKEN',
       secretToken: secretToken,
       tokenHash: tokenHash,
@@ -366,6 +418,7 @@
     try {
       global.localStorage.setItem(FALLBACK_LS_KEY, JSON.stringify(fb));
     } catch (e) {}
+    writeBackupDeviceId(fbDeviceId);
     return {
       deviceId: fb.deviceId,
       keyMode: 'FALLBACK_TOKEN',
@@ -378,17 +431,12 @@
     var cleanUser = String(username || '').trim().toLowerCase();
     var env = parseEnvDetails();
     var gpu = getGpuInfo();
-    var canvasSig = getCanvasSignature();
-    var canvasHash = await sha256Hex(canvasSig);
 
+    // Chỉ băm các thuộc tính cố định của phần cứng máy (lược bỏ colorDepth/canvas/GPU renderer dễ đổi khi cắm màn hình rời)
     var hwRaw = [
-      gpu.vendor,
-      gpu.renderer,
-      canvasHash,
       String(env.cores),
       String(env.ram),
       env.platform,
-      String(env.colorDepth),
       env.timezone,
     ].join('|');
     var hwFingerprint = await sha256Hex(hwRaw);
