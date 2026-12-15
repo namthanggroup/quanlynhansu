@@ -7,6 +7,8 @@ import { cachedFetchJson, peekClientCache } from '@/lib/client-cache';
 import {
   HelpCircle,
   Printer,
+  Download,
+  FileText,
   BookOpen,
   Users,
   UserPlus,
@@ -779,14 +781,28 @@ export default function UserGuidePage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0 print:hidden">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
+            <a
+              href="/api/user-guide/download?format=pdf"
+              className="px-3.5 py-2.5 rounded-xl bg-[#8BC34A] hover:bg-[#7CB342] text-[#0F1F0E] font-bold text-xs flex items-center gap-2 shadow-2xs transition cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              Tải File PDF (Kèm hình chụp)
+            </a>
+            <a
+              href="/api/user-guide/download?format=docx"
+              className="px-3.5 py-2.5 rounded-xl border border-[#8BC34A] bg-[#F1F8E9] hover:bg-[#DCEDC8] text-[#1B5E20] font-bold text-xs flex items-center gap-2 shadow-2xs transition cursor-pointer"
+            >
+              <FileText className="w-4 h-4 text-[#2E7D32]" />
+              Tải File Word (.DOCX)
+            </a>
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition cursor-pointer"
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition cursor-pointer"
             >
               <Printer className="w-4 h-4 text-[#558B2F]" />
-              In / Xuất PDF Cẩm nang
+              In trang này
             </button>
           </div>
         </div>
