@@ -182,6 +182,18 @@ export async function PATCH(req: Request, props: { params: Promise<{ id: string 
     }
 
     const body = await req.json();
+    const isEditingSalaryFields =
+      body.baseSalary !== undefined ||
+      body.responsibilitySalary !== undefined ||
+      body.allowance !== undefined;
+
+    if (isEditingSalaryFields && !payload.isSystemAdmin) {
+      return NextResponse.json(
+        { error: 'Chỉ Quản trị hệ thống mới có quyền điều chỉnh Lương & Phụ cấp trên hợp đồng.' },
+        { status: 403 }
+      );
+    }
+
     const updateData: Record<string, any> = {};
 
     if (body.baseSalary !== undefined) {

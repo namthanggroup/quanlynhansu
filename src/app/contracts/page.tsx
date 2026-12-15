@@ -162,6 +162,11 @@ export default function ContractsPage() {
     vehicleNotes: '',
   });
 
+  const [isSystemAdminUser, setIsSystemAdminUser] = useState<boolean>(() => {
+    const me = peekClientCache('/api/auth/me');
+    return Boolean(me?.user?.isSystemAdmin || me?.currentRole === 'SYSTEM_ADMIN');
+  });
+
   const [editingSalaryContract, setEditingSalaryContract] = useState<any | null>(null);
   const [savingSalaryInfo, setSavingSalaryInfo] = useState(false);
   const [salaryEditForm, setSalaryEditForm] = useState({
@@ -389,6 +394,12 @@ export default function ContractsPage() {
   };
 
   useEffect(() => {
+    cachedFetchJson('/api/auth/me', 30000)
+      .then((me) => {
+        setIsSystemAdminUser(Boolean(me?.user?.isSystemAdmin || me?.currentRole === 'SYSTEM_ADMIN'));
+      })
+      .catch(() => {});
+
     cachedFetchJson('/api/catalogs?type=CONTRACT_TYPE', 60000)
       .then((data) => {
         const list = Array.isArray(data) ? data : [];
@@ -540,7 +551,7 @@ export default function ContractsPage() {
   };
 
   const openEditSalaryModal = (contract: any) => {
-    if (!contract) return;
+    if (!contract || !isSystemAdminUser) return;
     setEditingSalaryContract(contract);
     setSalaryEditForm({
       baseSalary: contract.baseSalary ? String(Math.round(contract.baseSalary)) : '0',
@@ -1332,25 +1343,39 @@ export default function ContractsPage() {
                       </td>
                       <td
                         className="px-4 py-3.5 text-xs whitespace-nowrap"
-                        onClick={(e) => e.stopPropagation()}
+                        onClick={isSystemAdminUser ? (e) => e.stopPropagation() : undefined}
                       >
-                        <button
-                          type="button"
-                          onClick={() => openEditSalaryModal(c)}
-                          title="Bấm để sửa Lương cơ bản, Lương trách nhiệm & Phụ cấp"
-                          className="text-left group/sal rounded-lg px-2 py-1 -mx-2 -my-1 hover:bg-[#f1f8e9] border border-transparent hover:border-[#c5e1a5] transition cursor-pointer"
-                        >
-                          <div className="font-semibold text-slate-800 flex items-center gap-1.5">
-                            <span>Lương: {formatCurrency(c.baseSalary)} đ</span>
-                            <Pencil className="w-3 h-3 text-[#689f38] opacity-0 group-hover/sal:opacity-100 transition" />
-                          </div>
-                          {Number(c.responsibilitySalary || 0) > 0 && (
-                            <div className="text-[#2e5318] font-medium mt-0.5">
-                              Lương TN: {formatCurrency(c.responsibilitySalary)} đ
+                        {isSystemAdminUser ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditSalaryModal(c)}
+                            title="Bấm để sửa Lương cơ bản, Lương trách nhiệm & Phụ cấp"
+                            className="text-left group/sal rounded-lg px-2 py-1 -mx-2 -my-1 hover:bg-[#f1f8e9] border border-transparent hover:border-[#c5e1a5] transition cursor-pointer"
+                          >
+                            <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                              <span>Lương: {formatCurrency(c.baseSalary)} đ</span>
+                              <Pencil className="w-3 h-3 text-[#689f38] opacity-0 group-hover/sal:opacity-100 transition" />
                             </div>
-                          )}
-                          <div className="text-slate-500 mt-0.5">Phụ cấp: {formatCurrency(c.allowance)} đ</div>
-                        </button>
+                            {Number(c.responsibilitySalary || 0) > 0 && (
+                              <div className="text-[#2e5318] font-medium mt-0.5">
+                                Lương TN: {formatCurrency(c.responsibilitySalary)} đ
+                              </div>
+                            )}
+                            <div className="text-slate-500 mt-0.5">Phụ cấp: {formatCurrency(c.allowance)} đ</div>
+                          </button>
+                        ) : (
+                          <div>
+                            <div className="font-semibold text-slate-800">
+                              Lương: {formatCurrency(c.baseSalary)} đ
+                            </div>
+                            {Number(c.responsibilitySalary || 0) > 0 && (
+                              <div className="text-[#2e5318] font-medium mt-0.5">
+                                Lương TN: {formatCurrency(c.responsibilitySalary)} đ
+                              </div>
+                            )}
+                            <div className="text-slate-500 mt-0.5">Phụ cấp: {formatCurrency(c.allowance)} đ</div>
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <span
@@ -1746,13 +1771,15 @@ export default function ContractsPage() {
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                       3. Chế độ Lương, Phụ cấp & Phí quản lý
                     </h3>
-                    <button
-                      type="button"
-                      onClick={() => openEditSalaryModal(detailContract)}
-                      className="px-2.5 py-1 rounded-lg border border-[#8BC34A] bg-[#f1f8e9] hover:bg-[#dcedc8] text-[#2e5318] text-[11px] font-bold flex items-center gap-1 cursor-pointer shadow-2xs transition"
-                    >
-                      <Pencil className="w-3 h-3 text-[#33691e]" /> Sửa Lương & Phụ cấp
-                    </button>
+                    {isSystemAdminUser && (
+                      <button
+                        type="button"
+                        onClick={() => openEditSalaryModal(detailContract)}
+                        className="px-2.5 py-1 rounded-lg border border-[#8BC34A] bg-[#f1f8e9] hover:bg-[#dcedc8] text-[#2e5318] text-[11px] font-bold flex items-center gap-1 cursor-pointer shadow-2xs transition"
+                      >
+                        <Pencil className="w-3 h-3 text-[#33691e]" /> Sửa Lương & Phụ cấp
+                      </button>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                     <div className="bg-white rounded-lg border border-slate-200 p-3">
@@ -2584,7 +2611,7 @@ export default function ContractsPage() {
       )}
 
       {/* EDIT SALARY & ALLOWANCE MODAL */}
-      {editingSalaryContract && (
+      {isSystemAdminUser && editingSalaryContract && (
         <div className="fixed inset-0 bg-black/55 backdrop-blur-[1px] flex items-center justify-center z-[60] p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">

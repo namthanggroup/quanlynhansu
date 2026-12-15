@@ -712,6 +712,7 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
   };
 
   const startEditEmpContractSalary = (contractObj: any) => {
+    if (!isSystemAdminUser) return;
     setEmpContractSalaryForm({
       baseSalary:
         contractObj?.baseSalary != null
@@ -5782,7 +5783,7 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                       <h3 className="font-bold uppercase tracking-wider text-slate-800">
                         Lương, Phụ cấp &amp; Đơn vị ký
                       </h3>
-                      {!isDirector && !editingEmpContractSalary && (
+                      {isSystemAdminUser && !editingEmpContractSalary && (
                         <button
                           type="button"
                           onClick={() => startEditEmpContractSalary(detailC)}
@@ -5793,7 +5794,7 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                       )}
                     </div>
 
-                    {editingEmpContractSalary ? (
+                    {isSystemAdminUser && editingEmpContractSalary ? (
                       <div className="rounded-lg border border-[#8BC34A]/60 bg-white p-3 space-y-2.5">
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-700 mb-1">
