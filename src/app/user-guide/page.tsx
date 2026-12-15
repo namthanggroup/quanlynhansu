@@ -1,337 +1,627 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { SearchBar } from '@/components/ui/SearchBar';
+import { cachedFetchJson, peekClientCache } from '@/lib/client-cache';
 import {
   HelpCircle,
-  Search,
   Printer,
   BookOpen,
   Users,
+  UserPlus,
   FileSignature,
   Shirt,
   ShieldCheck,
+  Building,
   Building2,
   UserMinus,
   ArrowRightLeft,
   LayoutDashboard,
-  FileText,
   FolderDown,
   UserCog,
   FolderTree,
   FileCheck,
-  Braces,
   History,
   CheckCircle2,
   ExternalLink,
   ChevronRight,
   Sparkles,
-  Info,
+  Lightbulb,
+  Eye,
+  Zap,
+  PlusCircle,
+  Bell,
+  KeyRound,
+  Compass,
 } from 'lucide-react';
 
-interface GuideSection {
+type GuideCategory =
+  | 'OVERVIEW'
+  | 'HR'
+  | 'CONTRACTS'
+  | 'INVENTORY_BRANCH'
+  | 'ADMIN';
+
+interface MenuGuideItem {
   id: string;
-  audience: 'BRANCH_HR' | 'SYSTEM_ADMIN';
-  title: string;
-  subtitle: string;
+  menuOrder: string;
+  sidebarGroup: string;
+  category: GuideCategory;
+  adminOnly?: boolean;
+  menuName: string;
+  purpose: string;
   href: string;
   icon: React.ElementType;
-  summary: string;
-  steps: {
-    title: string;
+  whatItShows: string[];
+  whatYouCanDo: string[];
+  howToCreateTitle: string;
+  howToCreateSteps: {
+    stepTitle: string;
     detail: string;
   }[];
-  notes?: string[];
+  tips?: string[];
 }
 
-const GUIDE_SECTIONS: GuideSection[] = [
+const MENU_GUIDES: MenuGuideItem[] = [
+  // =========================================================================
+  // NHÓM 1: TỔNG QUAN
+  // =========================================================================
   {
-    id: 'dashboard-notebook',
-    audience: 'BRANCH_HR',
-    title: '1. Tổng quan (Dashboard) & Sổ tay Nhân sự',
-    subtitle: 'Theo dõi chỉ số nhân sự, cảnh báo hạn giấy tờ và lịch nhắc việc HR',
+    id: 'menu-tong-quan',
+    menuOrder: 'Menu 01',
+    sidebarGroup: 'Nhóm: Tổng quan',
+    category: 'OVERVIEW',
+    menuName: 'Tổng quan',
+    purpose: 'Bàn làm việc đầu ngày — Xem nhanh quân số hiện tại và các cảnh báo giấy tờ sắp hết hạn.',
     href: '/',
     icon: LayoutDashboard,
-    summary:
-      'Giúp nhân sự nắm bắt tức thời tổng quân số, biến động tiếp nhận/nghỉ việc trong tháng và các cảnh báo quan trọng cần xử lý.',
-    steps: [
+    whatItShows: [
+      'Tổng số nhân sự đang làm việc tại đơn vị (chia rõ Khối Lái xe và Khối Văn phòng), số nhân viên mới tiếp nhận và số người nghỉ việc trong tháng.',
+      'Danh sách cảnh báo đỏ/vàng cần xử lý gấp: Hợp đồng sắp hết hạn (trong vòng 30 ngày), Bằng lái xe (GPLX) hoặc CCCD sắp hết hạn.',
+      'Cảnh báo các mặt hàng đồng phục trong kho chi nhánh đang chạm mức tồn kho thấp cần nhập bổ sung.',
+      'Biểu đồ cơ cấu nhân sự theo phòng ban, loại hợp đồng và biến động theo từng tháng.',
+    ],
+    whatYouCanDo: [
+      'Kiểm tra nhanh mỗi sáng xem hôm nay chi nhánh mình có hợp đồng nào sắp hết hạn cần ký lại hay tài xế nào sắp hết hạn bằng lái.',
+      'Bấm trực tiếp vào từng thẻ con số hoặc dòng cảnh báo để mở thẳng đến danh sách nhân viên / hợp đồng tương ứng.',
+      'Xuất báo cáo tổng hợp cảnh báo ra file Excel để tiện theo dõi và nhắc nhở nhân sự.',
+    ],
+    howToCreateTitle: 'Cách sử dụng hiệu quả hằng ngày (Màn hình tự động tổng hợp)',
+    howToCreateSteps: [
       {
-        title: 'Theo dõi thống kê & cảnh báo tại Trang Tổng quan',
+        stepTitle: 'Chọn đúng Chi nhánh / Đơn vị ở góc trên bên phải',
         detail:
-          'Màn hình Tổng quan hiển thị tổng số nhân sự đang làm việc, nhân sự mới trong tháng, danh sách Hợp đồng sắp hết hạn (trong 30 ngày), Bằng lái xe (GPLX) / CCCD sắp hết hạn và mặt hàng đồng phục chạm mức tồn kho tối thiểu.',
+          'Nếu tài khoản của bạn quản lý nhiều chi nhánh, bấm ô chọn Đơn vị trên thanh trên cùng để xem số liệu của từng chi nhánh hoặc toàn công ty.',
       },
       {
-        title: 'Chuyển đổi Công ty đang làm việc (nếu được phân quyền nhiều đơn vị)',
+        stepTitle: 'Rà soát các thẻ Cảnh báo màu cam / đỏ',
         detail:
-          'Tại thanh tiêu đề phía trên bên phải, chọn Công ty cần thao tác. Toàn bộ số liệu nhân viên, hợp đồng, kho đồng phục sẽ tự động đồng bộ theo đơn vị đang chọn.',
+          'Nhìn vào khu vực Cảnh báo hạn giấy tờ (Hợp đồng, GPLX, CCCD). Nếu có số lớn hơn 0, bấm vào thẻ đó để xem cụ thể nhân viên nào sắp hết hạn.',
       },
       {
-        title: 'Quản lý công việc tại Sổ tay Nhân sự',
+        stepTitle: 'Xử lý ngay từ dòng cảnh báo',
         detail:
-          'Truy cập mục "Sổ tay nhân sự" để ghi chú các đầu việc cần làm (nhắc ký hợp đồng, thu hồi đồng phục, chốt sổ BHXH...), đặt hạn hoàn thành và đánh dấu hoàn tất.',
+          'Bấm vào tên nhân viên trong danh sách cảnh báo để mở hồ sơ cập nhật hạn GPLX/CCCD mới hoặc tạo hợp đồng gia hạn.',
       },
     ],
-    notes: [
-      'Nhấp trực tiếp vào từng thẻ cảnh báo trên trang Tổng quan để chuyển nhanh đến hồ sơ nhân viên hoặc hợp đồng cần xử lý.',
+    tips: [
+      'Màn hình Tổng quan tự động lấy dữ liệu từ Hồ sơ nhân viên, Hợp đồng và Kho đồng phục — bạn không cần nhập tay bất kỳ con số thống kê nào tại đây.',
     ],
   },
   {
-    id: 'employees-onboarding',
-    audience: 'BRANCH_HR',
-    title: '2. Tiếp nhận & Quản lý Hồ sơ Nhân viên',
-    subtitle: 'Quy tắc mã nhân viên tự động (Mã A / Mã B), hồ sơ Lái xe & Văn phòng',
+    id: 'menu-so-tay-nhan-su',
+    menuOrder: 'Menu 02',
+    sidebarGroup: 'Nhóm: Tổng quan',
+    category: 'OVERVIEW',
+    menuName: 'Sổ tay nhân sự',
+    purpose: 'Sổ nhắc việc cá nhân & phòng Nhân sự — Ghi lại ngày nào cần làm việc gì để hệ thống tự báo chuông.',
+    href: '/hr-notebook',
+    icon: BookOpen,
+    whatItShows: [
+      '4 ô thống kê đầu trang: Công việc đến hạn/quá hạn hôm nay (màu đỏ), Việc sắp tới, Việc đang chờ thực hiện và Việc đã hoàn thành.',
+      'Bảng danh sách các đầu việc ghi chú của đơn vị gồm: Nội dung công việc, Ngày hẹn thực hiện, Mức độ ưu tiên (Gấp / Bình thường), Nhân viên liên quan và Người tạo.',
+    ],
+    whatYouCanDo: [
+      'Ghi chú mọi đầu việc dễ quên (VD: "15/12 nhắc anh Nam nộp lại GPLX mới", "Cuối tháng thu hồi đồng phục tài xế nghỉ việc", "Hẹn ký HĐ chính thức cho bạn Lan").',
+      'Lọc xem riêng các việc "Đến hạn hôm nay" để xử lý trước; đánh dấu "Hoàn thành" khi đã làm xong.',
+      'Nhấp đúp chuột vào một dòng công việc bất kỳ để sửa lại ngày hẹn hoặc bổ sung ghi chú.',
+    ],
+    howToCreateTitle: 'Cách tạo lịch nhắc việc mới',
+    howToCreateSteps: [
+      {
+        stepTitle: 'Bấm nút "+ Thêm công việc mới" (góc trên bên phải)',
+        detail: 'Cửa sổ tạo ghi chú nhắc việc sẽ mở ra.',
+      },
+      {
+        stepTitle: 'Nhập Tiêu đề công việc & Ngày cần thực hiện (*)',
+        detail:
+          'Ghi ngắn gọn việc cần làm, chọn Ngày thực hiện và chọn Mức độ ưu tiên (Cao / Trung bình / Thấp).',
+      },
+      {
+        stepTitle: 'Gắn nhân viên liên quan (nếu có) & Lưu lại',
+        detail:
+          'Có thể chọn tên nhân viên liên quan và nhập ghi chú chi tiết rồi bấm "Lưu công việc". Đúng đến ngày hẹn, biểu tượng Chuông thông báo (🔔) trên góc phải màn hình sẽ tự động bật chấm đỏ nhắc bạn!',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // NHÓM 2: QUẢN LÝ NHÂN SỰ
+  // =========================================================================
+  {
+    id: 'menu-ung-cu-vien',
+    menuOrder: 'Menu 03',
+    sidebarGroup: 'Nhóm: Quản lý Nhân sự',
+    category: 'HR',
+    menuName: 'Ứng cử viên',
+    purpose: 'Tiếp nhận danh sách người xin việc do bộ phận Marketing chuyển về chi nhánh, gọi liên hệ và tính tỉ lệ nộp hồ sơ.',
+    href: '/candidates',
+    icon: UserPlus,
+    whatItShows: [
+      '5 thẻ chỉ số đầu trang: Tổng ứng viên, Chưa nộp hồ sơ (màu vàng — đang chờ Nhân sự gọi), Đã liên hệ / Hẹn nộp (màu xanh dương), Đã nộp hồ sơ (màu xanh lá) và Tỉ lệ thành công (%).',
+      'Bảng thống kê Tỉ lệ thành công theo từng Đơn vị / Chi nhánh (bấm nút "Tỉ lệ theo đơn vị" để mở xem).',
+      'Danh sách chi tiết từng ứng viên: Họ tên, Số điện thoại (có nút copy nhanh), Đơn vị tiếp nhận, Nguồn tuyển dụng (Facebook/TikTok/Zalo...), Ghi chú từ Marketing và Kết quả Nhân sự liên hệ.',
+    ],
+    whatYouCanDo: [
+      'Nhận thông báo tức thì trên Chuông đỏ (🔔) ngay khi Marketing vừa nhập ứng viên mới cho chi nhánh của bạn.',
+      'Đối với Nhân sự chi nhánh: Gọi điện cho ứng viên rồi bấm nút xanh "Đổi trạng thái" để cập nhật kết quả (Đã liên hệ hẹn ngày nộp / Đã nộp hồ sơ / Không nộp - Từ chối) kèm ghi chú trao đổi.',
+      'Khi ứng viên đã chuyển sang "Đã nộp hồ sơ", bấm nút "Tạo HS NV ↗" ngay trên dòng đó để mở thẳng sang form Tiếp nhận Nhân viên mới (tự điền sẵn Họ tên, SĐT và Chi nhánh!).',
+      'Xuất toàn bộ danh sách và bảng tỉ lệ thành công ra file Excel (2 Sheet).',
+    ],
+    howToCreateTitle: 'Cách xử lý ứng viên (Nhân sự) & Thêm mới (Marketing)',
+    howToCreateSteps: [
+      {
+        stepTitle: '[Dành cho Nhân sự Đơn vị] Bấm nút "Đổi trạng thái" trên dòng ứng viên',
+        detail:
+          'Khi thấy ứng viên mới ở trạng thái "Chưa nộp hồ sơ", Nhân sự gọi điện trao đổi rồi bấm nút "Đổi trạng thái" ở cột phải cùng.',
+      },
+      {
+        stepTitle: '[Dành cho Nhân sự Đơn vị] Chọn trạng thái mới & Ghi chú kết quả gọi',
+        detail:
+          'Chọn "Đã liên hệ / Hẹn nộp" (ghi chú ngày hẹn lên nộp giấy tờ), hoặc "Đã nộp hồ sơ" khi ứng viên đã mang hồ sơ tới (hệ thống tự cộng vào Tỉ lệ thành công), hoặc "Không nộp / Từ chối" rồi bấm Lưu.',
+      },
+      {
+        stepTitle: '[Dành cho tài khoản Marketing] Thêm từng người hoặc Import từ Excel mẫu',
+        detail:
+          'Marketing bấm "+ Thêm Ứng cử viên" (chọn Đơn vị tiếp nhận, nhập Họ tên, SĐT, bấm chọn nhanh Nguồn Facebook/Tiktok Nam Thắng) — hoặc bấm tải "Excel mẫu" (có sẵn mũi tên Dropdown chọn Đơn vị & Nguồn) để điền và bấm "Import Excel" hàng loạt.',
+      },
+    ],
+    tips: [
+      'Phân quyền rõ ràng: Tài khoản Nhân sự chi nhánh chỉ thực hiện "Đổi trạng thái" và ghi chú liên hệ (không sửa/xóa thông tin gốc của Marketing). Tài khoản Marketing chỉ được xóa ứng viên do mình nhập nhầm ngay trong ngày hôm đó.',
+    ],
+  },
+  {
+    id: 'menu-ho-so-nhan-vien',
+    menuOrder: 'Menu 04',
+    sidebarGroup: 'Nhóm: Quản lý Nhân sự',
+    category: 'HR',
+    menuName: 'Hồ sơ nhân viên',
+    purpose: 'Danh sách toàn bộ Lái xe & Nhân sự Văn phòng đang làm việc — Nơi tiếp nhận người mới và tra cứu lý lịch.',
     href: '/employees',
     icon: Users,
-    summary:
-      'Quản lý tập trung toàn bộ sơ yếu lý lịch, CCCD, Giấy phép lái xe (GPLX), trình độ học vấn và 7 tab thông tin chi tiết của từng nhân sự.',
-    steps: [
+    whatItShows: [
+      'Danh sách toàn bộ nhân viên đang làm việc tại đơn vị với Mã nhân viên, Họ tên, Chi nhánh công tác, Khu vực công tác, Phòng ban, Chức vụ, Vị trí công việc, Số điện thoại và Ngày vào làm.',
+      'Nhãn màu trạng thái rõ ràng trên từng người: Chưa có hợp đồng, Hợp đồng thử việc, Hợp đồng lao động, Hợp đồng hợp tác kinh doanh (HTKD), hoặc Đang xác nhận công nợ.',
+      'Bộ lọc đa chiều phía trên: Tìm nhanh theo Tên / Mã NV / Số CCCD / SĐT; lọc theo Chi nhánh, Khối nhân sự (Lái xe / Văn phòng), Phòng ban và Trạng thái hợp đồng.',
+    ],
+    whatYouCanDo: [
+      'Tiếp nhận nhân viên mới vào hệ thống (hệ thống tự động cấp Mã nhân viên chuẩn không bao giờ trùng).',
+      'Nhấp đúp chuột vào bất kỳ dòng nhân viên nào để mở trang Hồ sơ chi tiết 7 Tab của người đó.',
+      'Kiểm tra tự động lịch sử CCCD: Khi nhập số CCCD người mới, hệ thống tự báo nếu người này từng làm việc/nghỉ việc ở một chi nhánh khác trong Tập đoàn hoặc đang làm ở khối khác.',
+      'Bấm nút "Xuất Excel" ở góc trên để tải toàn bộ danh sách trích ngang nhân sự đầy đủ thông tin.',
+    ],
+    howToCreateTitle: 'Cách Tiếp nhận Nhân viên mới (4 Thẻ thông tin)',
+    howToCreateSteps: [
       {
-        title: 'Bấm "+ Tiếp nhận Nhân viên mới" và chọn Chi nhánh & Khối nhân sự',
-        detail:
-          'Hệ thống tự động sinh Mã nhân viên theo chuẩn mới dựa trên Chi nhánh và Khối nhân sự: Khối Văn phòng mang mã <Mã CN>A0001 (VD: RGA0001, BLA0001, AGA0001...); Khối Lái xe mang mã <Mã CN>B0001 (VD: RGB0001, BLB0001, AGB0001...). Số thứ tự 4 chữ số tự động tăng dần theo tổng số lượng nhân viên của từng khối tại chi nhánh.',
+        stepTitle: 'Bấm nút xanh "+ Tiếp nhận Nhân viên mới" (góc trên bên phải)',
+        detail: 'Cửa sổ tiếp nhận mở ra gồm 4 thẻ theo thứ tự từ trái sang phải.',
       },
       {
-        title: 'Nhập thông tin Cá nhân, CCCD & Giấy phép Lái xe (GPLX)',
+        stepTitle: 'Thẻ 1 (Thông tin Công tác): Chọn Chi nhánh & Khối nhân sự (*)',
         detail:
-          'Đối với Khối Lái xe (Tài xế), hệ thống bắt buộc nhập đầy đủ thông tin Căn cước công dân (Số CCCD, Ngày cấp, Nơi cấp, Ngày hết hạn) và Giấy phép Lái xe (Số GPLX, Hạng bằng, Ngày cấp, Ngày hết hạn) để phục vụ cảnh báo hạn bằng lái.',
+          'Chọn Chi nhánh công tác và Khối nhân sự -> Mã nhân viên tự động nhảy (Khối Văn phòng có chữ A như RGA0001, VLA0012; Khối Lái xe có chữ B như RGB0001, VLB0150). Chọn Phòng ban, Chức vụ, Vị trí và nhập Khu vực công tác (* bắt buộc).',
       },
       {
-        title: 'Quy tắc ghi nhận "Ngày vào làm chính thức"',
+        stepTitle: 'Thẻ 2 (Cá nhân & Liên hệ): Nhập Họ và tên (*) & Số điện thoại (*)',
         detail:
-          'Khi mới tiếp nhận hồ sơ (chưa ký hợp đồng), hệ thống hiển thị "Ngày nhập lên app (Chưa có HĐ)". Ngay khi nhân viên được tạo Hợp đồng đầu tiên, "Ngày vào làm chính thức" sẽ tự động cập nhật theo ngày bắt đầu hiệu lực của hợp đồng đầu tiên đó.',
+          'Nhập đầy đủ Họ tên (hệ thống tự viết IN HOA chuẩn), Số điện thoại di động (* bắt buộc nhập), Ngày sinh, Giới tính và Địa chỉ thường trú / tạm trú.',
       },
       {
-        title: 'Tra cứu & Cập nhật 7 Tab Hồ sơ chi tiết nhân viên',
+        stepTitle: 'Thẻ 3 & 4 (CCCD, Bằng lái & Học vấn) -> Bấm "Lưu & Tiếp nhận"',
         detail:
-          'Nhấp đúp vào dòng nhân viên (hoặc bấm nút "Chi tiết") để mở hồ sơ chi tiết gồm 7 tab: (1) Thông tin Cá nhân & CCCD, (2) Hợp đồng lao động, (3) Tài liệu đính kèm, (4) Đồng phục đã nhận, (5) Bảo hiểm xã hội, (6) Quá trình công tác, (7) Lịch sử thao tác.',
+          'Nhập Số CCCD, Ngày cấp, Nơi cấp (* bắt buộc với mọi nhân viên). Riêng đối với Khối Lái xe: bắt buộc nhập thêm Ngày hết hạn CCCD và đủ 4 ô Giấy phép lái xe (Số GPLX, Hạng bằng, Ngày cấp, Ngày hết hạn). Sau đó bấm nút xanh "Lưu & Tiếp nhận" là hoàn tất!',
       },
     ],
-    notes: [
-      'Mã nhân viên được cấp tự động để đảm bảo tính duy nhất toàn hệ thống và không bị trùng lặp giữa các khối.',
-    ],
-  },
-  {
-    id: 'contracts-management',
-    audience: 'BRANCH_HR',
-    title: '3. Hợp đồng Lao động & Xuất Bản in Word / PDF',
-    subtitle: 'Tạo hợp đồng, tự động trộn mẫu .DOCX và xuất file .PDF chuẩn định dạng',
-    href: '/contracts',
-    icon: FileSignature,
-    summary:
-      'Tạo hợp đồng thử việc, hợp đồng lao động, hợp đồng hợp tác kinh doanh và xuất ngay file Word (.DOCX) hoặc PDF để trình ký.',
-    steps: [
-      {
-        title: 'Tạo Hợp đồng mới cho nhân viên',
-        detail:
-          'Có thể tạo trực tiếp tại tab "Hợp đồng lao động" trong Hồ sơ nhân viên hoặc tại phân hệ "Hợp đồng & phụ lục". Chọn Loại hợp đồng, Ngày ký, Ngày bắt đầu, Ngày kết thúc, Lương cơ bản và Phụ cấp (Số hợp đồng được gợi ý tự động).',
-      },
-      {
-        title: 'Tự động cập nhật trạng thái & Quá trình công tác',
-        detail:
-          'Khi hợp đồng mới được tạo, các hợp đồng đang hiệu lực trước đó của nhân viên sẽ tự động chuyển sang trạng thái hết hiệu lực, đồng thời giai đoạn hợp đồng mới được thêm tự động vào tab "Quá trình công tác".',
-      },
-      {
-        title: 'Xem trước, Tải file Word (.DOCX) hoặc Xuất PDF (.PDF)',
-        detail:
-          'Bấm biểu tượng Xem trước, Tải DOCX hoặc Xuất PDF trên dòng hợp đồng. Hệ thống tự động điền toàn bộ thông tin nhân viên, chức vụ, mức lương và người đại diện chi nhánh vào mẫu hợp đồng chuẩn.',
-      },
-    ],
-    notes: [
-      'Nhân viên đang ở trạng thái "Đang xác nhận công nợ" hoặc "Đã nghỉ việc" sẽ được hệ thống khóa không cho tạo hợp đồng mới nhằm tránh sai sót nghiệp vụ.',
+    tips: [
+      'Vì sao nhân viên mới tạo hiện "Chưa có HĐ"? Ngày vào làm chính thức trên hệ thống được tính theo Ngày bắt đầu của Hợp đồng đầu tiên. Ngay sau khi bạn tạo hợp đồng cho nhân viên, Ngày vào làm và Trạng thái sẽ tự động cập nhật!',
+      'Trường hợp 1 người vừa chạy xe vừa làm văn phòng: Hệ thống cho phép cùng 1 số CCCD có 1 hồ sơ Khối Lái xe và 1 hồ sơ Khối Văn phòng (chỉ chặn nếu tạo trùng 2 hồ sơ đang làm việc trong cùng 1 khối).',
     ],
   },
   {
-    id: 'transfer-work-process',
-    audience: 'BRANCH_HR',
-    title: '4. Điều chuyển / Bổ nhiệm & Quá trình Công tác',
-    subtitle: 'Ra quyết định điều chuyển phòng ban, bổ nhiệm vị trí mới và lưu vết công tác',
+    id: 'man-hinh-chi-tiet-1-nhan-vien',
+    menuOrder: 'Menu 04 — Chi tiết',
+    sidebarGroup: 'Bên trong Hồ sơ 1 Nhân viên',
+    category: 'HR',
+    menuName: 'Chi tiết Hồ sơ 1 Nhân viên (7 Tab, Điều chuyển & Nghỉ việc)',
+    purpose: 'Mở ra khi bạn nhấp đúp vào tên một nhân viên — Quản lý trọn vòng đời từ lúc vào làm đến lúc điều chuyển hoặc nghỉ việc.',
     href: '/employees',
     icon: ArrowRightLeft,
-    summary:
-      'Quản lý lịch sử luân chuyển phòng ban, thay đổi chức danh và theo dõi xuyên suốt quá trình công tác của nhân viên theo từng mốc hợp đồng.',
-    steps: [
+    whatItShows: [
+      'Thanh thông tin tóm tắt trên cùng: Mã NV, Họ tên, Chi nhánh, Khu vực, Phòng ban, Chức vụ, Vị trí và 3 nút nghiệp vụ lớn ở góc phải.',
+      '7 Tab thông tin chuyên sâu bên dưới: (1) Thông tin Cá nhân & CCCD/GPLX, (2) Hợp đồng lao động, (3) Tài liệu đính kèm (file scan CCCD, bằng lái, đơn từ...), (4) Đồng phục đã nhận, (5) Bảo hiểm xã hội, (6) Quá trình công tác, (7) Lịch sử thao tác.',
+    ],
+    whatYouCanDo: [
+      'Bấm "Chỉnh sửa / bổ sung hồ sơ": Cập nhật SĐT, địa chỉ, hạn bằng lái GPLX mới, học vấn, email... (Lưu ý: Mã NV, Họ tên và Tổ chức/Phòng ban được khóa cố định để tránh sửa nhầm; muốn đổi phòng ban/chức vụ hãy dùng nút Điều chuyển).',
+      'Tải file đính kèm (ảnh chụp CCCD, GPLX, sơ yếu lý lịch PDF/ảnh) vào Tab "Tài liệu đính kèm" và xem trực tiếp trên web.',
+      'Lập "Quyết định Điều chuyển / Bổ nhiệm" khi nhân viên đổi phòng ban, đổi chi nhánh hoặc lên chức.',
+      'Thực hiện quy trình "Xác nhận Công nợ & Nghỉ việc" khi nhân sự xin nghỉ hoặc bị sa thải.',
+    ],
+    howToCreateTitle: 'Cách Điều chuyển phòng ban & Cách cho Nhân viên Nghỉ việc',
+    howToCreateSteps: [
       {
-        title: 'Tạo Quyết định Điều chuyển / Bổ nhiệm',
+        stepTitle: '[Khi đổi Phòng ban / Chức vụ / Chi nhánh] Bấm nút xanh "Quyết định Điều chuyển / Bổ nhiệm"',
         detail:
-          'Mở Hồ sơ chi tiết nhân viên -> Bấm nút "Quyết định Điều chuyển / Bổ nhiệm" ở góc trên bên phải. Chọn Loại quyết định (Điều chuyển hoặc Bổ nhiệm), Ngày hiệu lực, Phòng ban mới, Vị trí chức vụ mới và Ghi chú.',
+          'Chọn Điều chuyển hoặc Bổ nhiệm, chọn Ngày hiệu lực, chọn Chi nhánh / Phòng ban / Chức vụ / Vị trí mới rồi bấm Xác nhận. Lịch sử sẽ tự lưu vào Tab "Quá trình công tác".',
       },
       {
-        title: 'Tự động tất toán thời hạn hợp đồng cũ khi điều chuyển',
+        stepTitle: '[Khi Nhân viên Nghỉ việc — Bước 1] Bấm nút "Xác nhận Công nợ & Nghỉ việc"',
         detail:
-          'Khi xác nhận điều chuyển, hợp đồng đang hiệu lực ở vị trí cũ sẽ tự động kết thúc vào đúng Ngày hiệu lực điều chuyển và nhân viên chuyển sang trạng thái "Chờ ký hợp đồng" tại vị trí mới.',
+          'Bấm "Bắt đầu Xác nhận Công nợ" để chuyển trạng thái nhân viên sang "Đang xác nhận công nợ" trong lúc chờ các bộ phận kiểm tra xe, đồng phục, tiền tạm ứng. (Nếu nhân viên xin đi làm lại, có nút "Hủy xác nhận công nợ" để khôi phục ngay).',
       },
       {
-        title: 'Xem tab "Quá trình công tác"',
+        stepTitle: '[Khi Nhân viên Nghỉ việc — Bước 2 & 3] Chốt nghỉ việc hoặc Cho nghỉ ngay',
         detail:
-          'Mở tab "Quá trình công tác" trong hồ sơ nhân viên để xem bảng tổng hợp theo mốc thời gian: Từ ngày – Đến ngày, Vị trí / Chức vụ, Phòng ban, Loại hợp đồng ký kết (kèm Số HĐ) và Trạng thái từng giai đoạn.',
+          'Tải file Biên bản xác nhận công nợ lên (hoặc chọn trường hợp không phát sinh công nợ cần xác nhận), chọn hình thức "Nghỉ việc" hoặc "Sa thải", nhập Ngày nghỉ chính thức & Lý do -> Hoàn tất! (Nếu nhân viên này có tài khoản đăng nhập phần mềm, tài khoản đó cũng sẽ tự động khóa ngay lập tức).',
       },
     ],
   },
   {
-    id: 'debt-offboarding',
-    audience: 'BRANCH_HR',
-    title: '5. Xác nhận Công nợ & Giải quyết Nghỉ việc / Sa thải',
-    subtitle: 'Quy trình 3 bước kiểm soát công nợ chặt chẽ và xuất Quyết định Nghỉ việc / Sa thải',
+    id: 'menu-nhan-vien-da-nghi-viec',
+    menuOrder: 'Menu 05',
+    sidebarGroup: 'Nhóm: Quản lý Nhân sự',
+    category: 'HR',
+    menuName: 'Nhân viên đã nghỉ việc',
+    purpose: 'Kho lưu trữ toàn bộ hồ sơ đã nghỉ việc / sa thải — Nơi xem lại công nợ cũ và in Quyết định Nghỉ việc / Sa thải.',
     href: '/resigned-employees',
     icon: UserMinus,
-    summary:
-      'Đảm bảo mọi nhân viên trước khi nghỉ việc hoặc sa thải đều được kiểm tra tài sản, đồng phục, công nợ và đính kèm biên bản xác nhận đầy đủ.',
-    steps: [
+    whatItShows: [
+      'Danh sách riêng toàn bộ nhân sự đã chấm dứt làm việc (tách biệt hoàn toàn để không làm rối danh sách nhân viên đang làm).',
+      'Hiển thị rõ: Mã NV, Họ tên, Phòng ban/Khối trước khi nghỉ, Ngày nghỉ việc, Hình thức nghỉ (Nghỉ việc theo đơn / Sa thải kỷ luật), Lý do nghỉ và Trạng thái biên bản công nợ.',
+    ],
+    whatYouCanDo: [
+      'Tra cứu lại lịch sử của nhân sự cũ khi họ nộp hồ sơ xin vào làm lại hoặc khi cần đối chiếu hồ sơ.',
+      'Xem trước khổ giấy A4 và xuất file Word (.DOCX) hoặc PDF (.PDF) cho: Biên bản xác nhận công nợ, Quyết định Nghỉ việc, hoặc Quyết định Sa thải.',
+      'Mở lại hồ sơ 7 Tab của nhân viên cũ để xem hoặc tải các giấy tờ đã đính kèm trước đây.',
+    ],
+    howToCreateTitle: 'Cách xuất & in Quyết định Nghỉ việc / Sa thải',
+    howToCreateSteps: [
       {
-        title: 'Bước 1: Bắt đầu Xác nhận Công nợ',
-        detail:
-          'Tại Hồ sơ nhân viên -> Bấm nút "Xác nhận Công nợ & Nghỉ việc" -> Bấm "Bắt đầu Xác nhận Công nợ". Trạng thái nhân viên trên danh sách Hồ sơ nhân viên sẽ chuyển ngay sang "Đang xác nhận công nợ".',
+        stepTitle: 'Tìm nhân viên trong danh sách "Nhân viên đã nghỉ việc"',
+        detail: 'Gõ Tên, Mã NV hoặc Số CCCD vào ô tìm kiếm để lọc nhanh.',
       },
       {
-        title: 'Bước 2: Đính kèm biên bản & Hoàn thành Xác nhận Công nợ',
+        stepTitle: 'Bấm nút "Xuất QĐ Nghỉ việc" (hoặc "Xuất QĐ Sa thải") trên dòng nhân viên',
         detail:
-          'Sau khi các bộ phận đối chiếu xong công nợ, tải tệp Biên bản xác nhận công nợ lên ở Bước 2 và bấm "Hoàn thành Xác nhận Công nợ". Tệp này được lưu tự động vào mục Tài liệu đính kèm của nhân viên.',
+          'Cửa sổ soạn & xem trước văn bản mở ra với thông tin nhân viên, chức vụ, ngày nghỉ và người đại diện ký đã được điền sẵn.',
       },
       {
-        title: 'Bước 3: Xác nhận Nghỉ việc hoặc Sa thải',
+        stepTitle: 'Kiểm tra bản xem trước A4 -> Bấm "Tải file DOCX" hoặc "Xuất PDF"',
         detail:
-          'Chọn hình thức "Nghỉ việc (Theo đơn)" hoặc "Sa thải (Kỷ luật)", chọn Ngày nghỉ chính thức và nhập Lý do -> Hoàn tất. Hồ sơ sẽ tự động chuyển sang phân hệ "Nhân viên đã nghỉ việc".',
+          'Bạn có thể kiểm tra/điền Số quyết định, Ngày ký, chọn mẫu văn bản phù hợp rồi bấm tải file Word hoặc PDF chuẩn định dạng về để in trình ký.',
       },
-      {
-        title: 'Xuất Quyết định Nghỉ việc / Quyết định Sa thải (.DOCX / .PDF)',
-        detail:
-          'Truy cập mục "Nhân viên đã nghỉ việc" -> Bấm "Xuất QĐ Nghỉ việc" hoặc "Xuất QĐ Sa thải". Tại đây bạn có thể chỉnh sửa Số quyết định, Ngày ký, Căn cứ hợp đồng, xem trước trực quan và bấm tải về file .PDF, .DOCX hoặc In trực tiếp khổ A4.',
-      },
+    ],
+    tips: [
+      'Bạn không tạo mới trực tiếp ở menu này — khi một nhân viên hoàn tất thủ tục nghỉ việc ở Menu "Hồ sơ nhân viên", hồ sơ của họ sẽ tự động chuyển sang đây.',
     ],
   },
   {
-    id: 'uniform-warehouse',
-    audience: 'BRANCH_HR',
-    title: '6. Quản lý Kho Đồng phục & Điều chuyển Kho',
-    subtitle: 'Nhập kho, cấp phát nhân viên, cảnh báo tồn thấp và chuyển kho giữa các chi nhánh',
-    href: '/uniforms',
-    icon: Shirt,
-    summary:
-      'Theo dõi tồn kho đồng phục theo từng mặt hàng và kích cỡ (Size), quản lý cấp phát/thu hồi và luân chuyển đồng phục giữa các chi nhánh.',
-    steps: [
-      {
-        title: 'Nhập kho đồng phục mới hoặc Nhập thêm số lượng',
-        detail:
-          'Bấm "+ Nhập Kho Đồng Phục Mới" ở góc trên bên phải (hoặc nút "+ Nhập thêm" trên từng thẻ đồng phục), chọn Tên đồng phục, Size, Số lượng nhập, Định mức cảnh báo tồn thấp và đính kèm chứng từ nhập kho (nếu có).',
-      },
-      {
-        title: 'Cấp phát đồng phục cho nhân viên',
-        detail:
-          'Bấm nút "Cấp phát" trên mặt hàng đồng phục, chọn Nhân viên nhận, Kích cỡ (Size), Số lượng và Ngày cấp. Tồn kho chi nhánh sẽ tự động trừ và lịch sử cấp phát hiển thị ngay trong Hồ sơ của nhân viên đó.',
-      },
-      {
-        title: 'Tạo Phiếu Điều chuyển Kho sang Chi nhánh / Công ty khác',
-        detail:
-          'Bấm nút "Tạo Phiếu Điều Chuyển" trên thanh tiêu đề Kho đồng phục. Mục "Nơi gửi (Kho xuất)" được cố định mặc định theo Công ty & Chi nhánh của bạn; mục "Nơi nhận (Kho đích)" cho phép chọn tất cả Công ty và Chi nhánh khác trong tập đoàn.',
-      },
-      {
-        title: 'Lọc lịch sử Từ ngày – Đến ngày & Xuất báo cáo Excel',
-        detail:
-          'Sử dụng bộ lọc "Từ ngày – Đến ngày" trên thanh công cụ và bấm "Xuất Excel" để tải bảng tổng hợp tồn kho và nhật ký Nhập / Xuất / Cấp phát.',
-      },
-    ],
-  },
-  {
-    id: 'social-insurance',
-    audience: 'BRANCH_HR',
-    title: '7. Quản lý Bảo hiểm Xã hội (BHXH)',
-    subtitle: 'Khai báo mã số BHXH, điều chỉnh mức đóng và xác nhận ngừng bảo hiểm',
+    id: 'menu-bao-hiem-xa-hoi',
+    menuOrder: 'Menu 06',
+    sidebarGroup: 'Nhóm: Quản lý Nhân sự',
+    category: 'HR',
+    menuName: 'Bảo hiểm xã hội',
+    purpose: 'Theo dõi danh sách nhân viên tham gia BHXH, mã số sổ BHXH, lịch sử tăng/giảm mức đóng và báo giảm khi nghỉ.',
     href: '/social-insurance',
     icon: ShieldCheck,
-    summary:
-      'Quản lý danh sách nhân sự tham gia BHXH, theo dõi lịch sử tăng/giảm/điều chỉnh mức lương đóng và xác nhận chốt sổ khi nghỉ việc.',
-    steps: [
+    whatItShows: [
+      '3 thẻ thống kê tổng quan: Tổng nhân viên tham gia BHXH, Số người đang đóng thực tế và Số người đã ngừng tham gia (chốt sổ).',
+      'Bảng danh sách sổ BHXH gồm: Nhân viên, Mã số BHXH, Ngày bắt đầu tham gia, Mức lương đóng BHXH hiện tại, Trạng thái (Đang tham gia / Đã ngừng) và Lịch sử các lần biến động.',
+    ],
+    whatYouCanDo: [
+      'Tra cứu nhanh nhân viên nào đã có sổ BHXH, mức lương đang đóng bảo hiểm là bao nhiêu.',
+      'Ghi nhận lịch sử báo Tăng mới, Báo giảm hoặc Điều chỉnh mức lương đóng BHXH theo từng đợt.',
+      'Bấm "Xác nhận ngừng BHXH" khi nhân viên nghỉ việc để cập nhật ngày báo giảm và lưu lịch sử chốt sổ.',
+    ],
+    howToCreateTitle: 'Cách đăng ký Mã BHXH mới & Ghi nhận biến động',
+    howToCreateSteps: [
       {
-        title: 'Khai báo Sổ BHXH mới cho nhân viên',
-        detail:
-          'Tại phân hệ "Bảo hiểm xã hội", bấm "+ Khai báo BHXH mới", chọn nhân viên, nhập Mã số BHXH, Ngày bắt đầu tham gia và Mức lương đóng BHXH.',
+        stepTitle: 'Bấm nút xanh "+ Đăng ký Mã BHXH mới" (góc trên bên phải)',
+        detail: 'Dùng khi nhân viên bắt đầu được công ty đóng bảo hiểm xã hội.',
       },
       {
-        title: 'Ghi nhận biến động lương đóng BHXH',
+        stepTitle: 'Chọn Nhân viên, nhập Mã số BHXH & Mức lương đóng (*)',
         detail:
-          'Khi nhân viên thay đổi mức lương đóng bảo hiểm, bấm "+ Biến động BHXH" để lưu lịch sử điều chỉnh theo từng mốc thời gian.',
+          'Gõ tìm tên/mã nhân viên, nhập Mã số sổ BHXH (10 chữ số), Ngày bắt đầu tham gia, Mức lương đóng BHXH và ghi chú (nếu có) rồi bấm Lưu.',
       },
       {
-        title: 'Xác nhận Ngừng tham gia BHXH ngay tại Hồ sơ nhân viên',
+        stepTitle: 'Khi có thay đổi mức đóng -> Bấm "Biến động BHXH (Tăng/Giảm/Lương)"',
         detail:
-          'Khi nhân viên nghỉ việc hoặc báo giảm, bạn có thể bấm nút "Xác nhận ngừng BHXH" trực tiếp ngay trong tab "Bảo hiểm xã hội" của Hồ sơ nhân viên (hoặc tại danh sách Bảo hiểm xã hội) để chuyển trạng thái sang "Đã ngừng tham gia".',
+          'Chọn nhân viên, chọn Loại biến động (Điều chỉnh lương / Báo tăng / Báo giảm), Ngày hiệu lực và Mức lương áp dụng mới để hệ thống lưu trọn bộ lịch sử.',
+      },
+    ],
+    tips: [
+      'Mẹo nhanh: Ngay trong Tab "Bảo hiểm xã hội" bên trong Hồ sơ chi tiết của từng nhân viên cũng có sẵn nút đăng ký và nút "Xác nhận ngừng BHXH", bạn thao tác ở đâu dữ liệu cũng tự đồng bộ với nhau!',
+    ],
+  },
+
+  // =========================================================================
+  // NHÓM 3: HỢP ĐỒNG & BIỂU MẪU
+  // =========================================================================
+  {
+    id: 'menu-hop-dong-phu-luc',
+    menuOrder: 'Menu 07',
+    sidebarGroup: 'Nhóm: Hợp đồng & Biểu mẫu',
+    category: 'CONTRACTS',
+    menuName: 'Hợp đồng & phụ lục',
+    purpose: 'Tạo Hợp đồng thử việc, HĐ lao động, HĐ Hợp tác kinh doanh (HTKD) — Tự động trộn thông tin ra file Word / PDF để in ký.',
+    href: '/contracts',
+    icon: FileSignature,
+    whatItShows: [
+      'Bảng danh sách toàn bộ hợp đồng của đơn vị: Số hợp đồng, Nhân viên ký (kèm Mã NV), Loại hợp đồng (và thông tin loại xe / biển số nếu là HĐ HTKD), Ngày bắt đầu – Ngày hết hạn, Lương cơ bản / Lương trách nhiệm / Phụ cấp, Trạng thái (Còn hiệu lực / Đã hết hạn / Đã chấm dứt).',
+      'Bộ lọc nhanh theo Loại hợp đồng, Trạng thái hiệu lực và ô tìm kiếm theo Số HĐ, Tên nhân viên hoặc Mã NV.',
+    ],
+    whatYouCanDo: [
+      'Tạo hợp đồng mới cho nhân viên chỉ trong vài giây (hệ thống tự cấp Số hợp đồng chuẩn theo năm & mã công ty, tự tính Ngày kết thúc theo số tháng/năm).',
+      'Bấm nút "Xem & Xuất" trên từng hợp đồng để xem trước bản in khổ A4 ngay trên màn hình, sau đó tải về file Word (.DOCX) hoặc file PDF (.PDF).',
+      'Tích chọn nhiều ô vuông đầu dòng để tải hàng loạt nhiều hợp đồng cùng lúc thành 1 file nén (.ZIP).',
+      'Bấm nút "Xuất Excel" ở góc trên để tải bảng tổng hợp toàn bộ danh sách hợp đồng ra Excel; bấm "Kết thúc" khi cần thanh lý hợp đồng trước hạn.',
+    ],
+    howToCreateTitle: 'Cách Tạo Hợp đồng mới & Xuất bản in Word / PDF',
+    howToCreateSteps: [
+      {
+        stepTitle: 'Bấm nút xanh "+ Tạo Hợp đồng mới" (góc trên bên phải)',
+        detail: 'Hoặc bạn cũng có thể bấm "+ Tạo hợp đồng" ngay trong Tab Hợp đồng của Hồ sơ nhân viên.',
+      },
+      {
+        stepTitle: 'Chọn Nhân viên ký & Loại hợp đồng (*)',
+        detail:
+          'Chọn Nhân viên và Loại hợp đồng (HĐ Thử việc, HĐ Lao động xác định thời hạn, HĐ Hợp tác kinh doanh...). Hệ thống sẽ tự động sinh Số hợp đồng chuẩn theo đúng quy tắc của Công ty.',
+      },
+      {
+        stepTitle: 'Chọn Ngày bắt đầu, Thời hạn & Nhập mức Lương khởi tạo',
+        detail:
+          'Chọn Ngày bắt đầu và Thời hạn (VD: 2 tháng, 12 tháng, hoặc Vô thời hạn -> Ngày kết thúc tự động tính). Nhập Lương cơ bản, Lương trách nhiệm, Phụ cấp ban đầu (nếu là HĐ Lao động/Thử việc) rồi bấm Lưu tạo hợp đồng.',
+      },
+      {
+        stepTitle: 'Bấm "Xem & Xuất" để in hợp đồng trình ký',
+        detail:
+          'Trên dòng hợp đồng vừa tạo, bấm "Xem & Xuất" -> kiểm tra nội dung trên trang giấy A4 xem trước -> bấm "Tải DOCX" hoặc "Tải PDF". Toàn bộ tên tuổi, CCCD, địa chỉ, lương bằng số/bằng chữ và người đại diện chi nhánh đều đã được điền sẵn!',
+      },
+    ],
+    tips: [
+      'Tự động chuyển trạng thái thông minh: Khi hợp đồng đến qua ngày kết thúc, hệ thống tự động chuyển sang "Đã hết hạn". Khi tạo hợp đồng mới cho nhân viên, hợp đồng cũ cũng tự khép lại và cập nhật ngay vào Quá trình công tác.',
+      'Lưu ý phân quyền bảo mật lương: Sau khi hợp đồng đã được lưu, chức năng sửa lại mức Lương & Phụ cấp trên hợp đồng chỉ mở cho Quản trị hệ thống. Nếu nhập sai lương lúc vừa tạo, nhân sự vui lòng báo Quản trị điều chỉnh.',
+    ],
+  },
+  {
+    id: 'menu-quan-ly-bieu-mau',
+    menuOrder: 'Menu 08',
+    sidebarGroup: 'Nhóm: Hợp đồng & Biểu mẫu',
+    category: 'CONTRACTS',
+    menuName: 'Quản lý Biểu mẫu',
+    purpose: 'Tủ biểu mẫu dùng chung của Công ty — Nơi lưu và tải nhanh các mẫu Đơn xin nghỉ phép, Biên bản bàn giao, Bản cam kết...',
+    href: '/form-templates',
+    icon: FolderDown,
+    whatItShows: [
+      '3 thẻ thống kê tổng số biểu mẫu hiện có (chia theo định dạng Word/Excel và PDF).',
+      'Danh sách các biểu mẫu trắng chuẩn của Công ty / Tập đoàn gồm: Tên biểu mẫu, Mã/Danh mục phân loại, Định dạng tệp (.DOCX, .XLSX, .PDF), Mô tả mục đích sử dụng và Ngày cập nhật.',
+    ],
+    whatYouCanDo: [
+      'Tìm nhanh và bấm nút "Tải về" để lấy ngay mẫu đơn chuẩn (Đơn xin nghỉ việc, Đơn xin nghỉ phép, Biên bản bàn giao phương tiện, Mẫu xác nhận công nợ...) in cho nhân viên điền mà không sợ dùng nhầm mẫu cũ.',
+      'Tải lên biểu mẫu hành chính - nhân sự mới của đơn vị để mọi người cùng sử dụng thống nhất.',
+    ],
+    howToCreateTitle: 'Cách tải biểu mẫu về dùng & Tải lên biểu mẫu mới',
+    howToCreateSteps: [
+      {
+        stepTitle: '[Khi cần lấy mẫu in] Tìm tên mẫu -> Bấm nút "Tải xuống"',
+        detail:
+          'Gõ từ khóa (VD: "nghỉ phép", "bàn giao", "công nợ") vào ô tìm kiếm rồi bấm nút Tải xuống ở cuối dòng để mở file Word/Excel/PDF ngay trên máy.',
+      },
+      {
+        stepTitle: '[Khi muốn thêm mẫu mới lên kho] Bấm "+ Tải lên Biểu mẫu mới"',
+        detail:
+          'Nhập Tên biểu mẫu dễ nhớ, chọn Danh mục phân loại, ghi mô tả ngắn gọn (dùng cho trường hợp nào) và chọn tệp từ máy tính (.docx, .xlsx, .pdf) rồi bấm Lưu.',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // NHÓM 4: KHO & CHI NHÁNH
+  // =========================================================================
+  {
+    id: 'menu-kho-dong-phuc',
+    menuOrder: 'Menu 09',
+    sidebarGroup: 'Nhóm: Kho & Vật tư',
+    category: 'INVENTORY_BRANCH',
+    menuName: 'Kho đồng phục',
+    purpose: 'Quản lý nhập - xuất - tồn kho đồng phục theo từng Size, cấp phát cho nhân viên và chuyển kho sang chi nhánh khác.',
+    href: '/uniforms',
+    icon: Shirt,
+    whatItShows: [
+      'Các Tab quản lý rõ ràng: (1) Tồn kho đồng phục theo từng loại áo/quần/phụ kiện & từng kích cỡ (Size S, M, L, XL, 2XL...), (2) Cảnh báo các Size đang tồn thấp dưới định mức, và (3) Nhật ký lịch sử Nhập kho / Cấp phát / Thu hồi / Điều chuyển.',
+      'Số lượng tồn thực tế của từng Size tại đúng Chi nhánh bạn đang chọn.',
+    ],
+    whatYouCanDo: [
+      'Nhập kho lô đồng phục mới về chi nhánh hoặc cộng thêm số lượng vào mặt hàng có sẵn.',
+      'Cấp phát đồng phục cho nhân viên (hệ thống tự trừ tồn kho theo đúng Size và tự ghi vào Tab "Đồng phục đã nhận" trong Hồ sơ của nhân viên đó!), đồng thời in/tải Biên bản bàn giao đồng phục.',
+      'Thu hồi lại đồng phục khi nhân viên đổi size hoặc trả lại đồ.',
+      'Lập Phiếu Điều chuyển đồng phục từ kho chi nhánh mình gửi sang hỗ trợ chi nhánh/công ty khác, và Xuất báo cáo tồn kho + lịch sử Từ ngày – Đến ngày ra Excel.',
+    ],
+    howToCreateTitle: 'Cách Nhập kho mới & Cách Cấp phát đồng phục cho Nhân viên',
+    howToCreateSteps: [
+      {
+        stepTitle: '[Nhập hàng về kho] Bấm "+ Nhập Kho Đồng Phục Mới" (hoặc "+ Nhập thêm")',
+        detail:
+          'Chọn Chi nhánh kho nhận, chọn Tên mặt hàng đồng phục, điền số lượng nhập cho từng Size (S, M, L, XL...), đặt mức cảnh báo tồn tối thiểu và đính kèm phiếu nhập (nếu có) -> Bấm Lưu nhập kho.',
+      },
+      {
+        stepTitle: '[Phát đồ cho nhân viên] Bấm nút "Cấp Phát Nhân Viên"',
+        detail:
+          'Chọn Nhân viên nhận đồng phục, chọn Mặt hàng + Size còn tồn, nhập Số lượng cấp và Ngày cấp -> Bấm Xác nhận. Bạn có thể tải ngay Phiếu cấp phát để nhân viên ký nhận.',
+      },
+      {
+        stepTitle: '[Chuyển sang chi nhánh khác] Bấm nút "Tạo Phiếu Điều Chuyển"',
+        detail:
+          'Kho gửi được điền sẵn là chi nhánh của bạn -> Chọn Công ty & Chi nhánh nhận hàng, chọn loại đồng phục, Size và số lượng chuyển rồi bấm Tạo phiếu.',
       },
     ],
   },
   {
-    id: 'branches-documents-forms',
-    audience: 'BRANCH_HR',
-    title: '8. Quản lý Chi nhánh & Kho Biểu mẫu',
-    subtitle: 'Cập nhật người đại diện ký hợp đồng và tải các biểu mẫu nhân sự chuẩn',
+    id: 'menu-quan-ly-chi-nhanh',
+    menuOrder: 'Menu 10',
+    sidebarGroup: 'Nhóm: Tổ chức & Hệ thống',
+    category: 'INVENTORY_BRANCH',
+    menuName: 'Quản lý Chi nhánh',
+    purpose: 'Xem và cập nhật thông tin địa chỉ, liên hệ và Người đại diện / Người được ủy quyền đứng tên ký Hợp đồng tại chi nhánh.',
     href: '/branches',
     icon: Building2,
-    summary:
-      'Cập nhật thông tin liên hệ, người đại diện/ủy quyền ký hợp đồng của chi nhánh và tải các biểu mẫu nhân sự chuẩn.',
-    steps: [
+    whatItShows: [
+      'Danh sách Chi nhánh trực thuộc phạm vi tài khoản của bạn gồm: Mã tiền tố chi nhánh (RG, PQ, VL, CT, BL, CM, AG, ST, HG...), Tên chi nhánh, Công ty chủ quản.',
+      'Thông tin pháp lý hiển thị tự động lên Hợp đồng: Địa chỉ chi nhánh, Số điện thoại liên hệ, Họ tên & Chức vụ Người đại diện hoặc Người được ủy quyền ký hợp đồng (kèm Số văn bản ủy quyền).',
+    ],
+    whatYouCanDo: [
+      'Kiểm tra xem thông tin Người đại diện ký hợp đồng và Địa chỉ chi nhánh hiện tại đã chính xác chưa trước khi xuất hàng loạt hợp đồng.',
+      'Nhấp đúp vào dòng chi nhánh (hoặc bấm nút "Sửa") để cập nhật lại Địa chỉ, Số điện thoại, Email, Người đại diện / Người được ủy quyền và Số giấy ủy quyền mới khi chi nhánh có thay đổi nhân sự lãnh đạo.',
+    ],
+    howToCreateTitle: 'Cách cập nhật Người đứng tên ký Hợp đồng cho Chi nhánh',
+    howToCreateSteps: [
       {
-        title: 'Cập nhật Người ký hợp đồng & Thông tin liên hệ Chi nhánh',
-        detail:
-          'Tại mục "Quản lý Chi nhánh", bấm "Sửa" trên dòng chi nhánh để cập nhật Số điện thoại, Email, Địa chỉ và Họ tên/Chức vụ Người đại diện hoặc Người được ủy quyền ký hợp đồng. (Lưu ý: Mã chi nhánh và Tên chi nhánh được khóa cố định đối với tài khoản chi nhánh).',
+        stepTitle: 'Bấm nút "Sửa" ở cuối dòng Chi nhánh của bạn (hoặc nhấp đúp vào dòng)',
+        detail: 'Cửa sổ thông tin chi nhánh sẽ mở ra.',
       },
       {
-        title: 'Quản lý Biểu mẫu',
+        stepTitle: 'Cập nhật Địa chỉ, SĐT và Thông tin Người ký Hợp đồng',
         detail:
-          'Truy cập "Quản lý Biểu mẫu" để tải các mẫu đơn xin nghỉ phép, biên bản bàn giao, mẫu cam kết chuẩn của Tập đoàn.',
+          'Điền Địa chỉ văn phòng chi nhánh, SĐT và nhập Họ tên + Chức vụ Người đại diện (hoặc nếu ký thay theo ủy quyền thì nhập Họ tên Người được ủy quyền + Chức vụ + Số văn bản ủy quyền).',
+      },
+      {
+        stepTitle: 'Bấm "Lưu thay đổi"',
+        detail:
+          'Ngay lập tức, toàn bộ Hợp đồng và Quyết định xuất ra sau đó của chi nhánh sẽ tự động in đúng tên Người đại diện / Ủy quyền mới này!',
       },
     ],
+    tips: [
+      'Đối với tài khoản Nhân sự chi nhánh, Mã tiền tố chi nhánh (VD: VL, RG, CT...) và Tên chi nhánh được khóa cố định để bảo vệ quy tắc đánh Mã nhân viên tự động. Việc thêm mới một chi nhánh hoàn toàn mới sẽ do Quản trị hệ thống thực hiện.',
+    ],
   },
+
+  // =========================================================================
+  // NHÓM 5: DÀNH RIÊNG CHO QUẢN TRỊ HỆ THỐNG (CHỈ HIỆN VỚI SYSTEM ADMIN)
+  // =========================================================================
   {
-    id: 'admin-companies-branches-users',
-    audience: 'SYSTEM_ADMIN',
-    title: '9. [Quản trị] Quản lý Công ty, Chi nhánh & Phân quyền Tài khoản',
-    subtitle: 'Thiết lập cấu trúc pháp nhân tập đoàn, mã tiền tố chi nhánh và tài khoản User con',
+    id: 'admin-tai-khoan-thiet-bi',
+    menuOrder: 'Quản trị 01',
+    sidebarGroup: 'Menu Quản trị Hệ thống',
+    category: 'ADMIN',
+    adminOnly: true,
+    menuName: 'Tài khoản & Thiết bị (+ Nút Chuyển TK)',
+    purpose: 'Cấp tài khoản theo Mã nhân viên, phê duyệt máy tính đăng nhập, tự khóa khi nghỉ việc và chuyển nhanh sang góc nhìn User.',
     href: '/users',
     icon: UserCog,
-    summary:
-      'Dành riêng cho Quản trị hệ thống (System Admin) để khởi tạo công ty thành viên, chi nhánh và cấp quyền truy cập chi tiết cho từng nhân sự.',
-    steps: [
+    whatItShows: [
+      'Bảng vàng trên cùng: Danh sách các yêu cầu phê duyệt thiết bị đăng nhập mới đang chờ (kèm mã đối chiếu NT-xxxx, tên máy, trình duyệt, IP).',
+      'Bảng danh sách toàn bộ Tài khoản người dùng với các tab lọc nhanh: Tất cả, Quản trị & Nghiệp vụ, Chưa gắn Mã NV (màu cam), Đã khóa; hiển thị rõ Mã nhân viên liên kết, Vai trò, Phạm vi Công ty/Chi nhánh và Số máy đã duyệt.',
+      'Bảng dưới cùng: Danh sách toàn bộ thiết bị & trình duyệt đã ghi nhận (Đang cấp phép cố định, Ca trực 8h, Đã thu hồi).',
+    ],
+    whatYouCanDo: [
+      'Duyệt thiết bị mới cho nhân viên (Duyệt cố định lâu dài, Duyệt tạm ca trực 8h, Duyệt & thay thế máy cũ, hoặc Thu hồi đá phiên tức thì).',
+      'Lọc tab "Chưa gắn Mã NV" để gắn bổ sung Mã nhân viên cho các tài khoản cũ — ngay khi nhân viên đó chuyển trạng thái "Đã nghỉ việc", tài khoản sẽ tự động khóa tức thì!',
+      'Dùng nút "⇄ Chuyển TK" trên thanh điều hướng góc phải để vào trực tiếp bất kỳ tài khoản User nào kiểm tra phân quyền/dữ liệu rồi bấm "Về Admin" trong 1 chạm.',
+    ],
+    howToCreateTitle: 'Cách Tạo Tài khoản mới gắn liền Mã nhân viên',
+    howToCreateSteps: [
       {
-        title: 'Quản lý Công ty & Chi nhánh toàn tập đoàn',
+        stepTitle: 'Bấm nút "+ Thêm tài khoản" -> Chọn Mã nhân viên liên kết',
         detail:
-          'System Admin có toàn quyền thêm mới, chỉnh sửa Mã công ty, Mã tiền tố chi nhánh (RG, PQ, BL, AG, VL, CM, ST, CT, HG...) và Tên chi nhánh tại mục "Quản lý Công ty" và "Quản lý Chi nhánh".',
+          'Gõ Mã NV hoặc Họ tên vào ô "Chọn Mã nhân viên" đầu tiên -> Hệ thống tự động điền Họ và tên, Số điện thoại và Công ty của nhân sự đó.',
       },
       {
-        title: 'Cấp tài khoản User con & Giới hạn phạm vi Chi nhánh',
+        stepTitle: 'Nhập Tên đăng nhập, Mật khẩu, Hạn mức thiết bị & Vai trò (*)',
         detail:
-          'Tại mục "Quản lý Tài khoản", bấm "+ Thêm Tài khoản mới", gán Công ty làm việc, chọn Vai trò (HR, Quản lý, Kế toán...) và chọn cụ thể các Chi nhánh mà tài khoản đó được phép quản lý.',
+          'Chọn Vai trò: Nhân sự (HR), Quản trị công ty, Giám đốc (chỉ xem & ẩn HĐ), Ban kiểm soát (xem đa công ty), Marketing (chỉ truy cập trang Ứng cử viên toàn tập đoàn)...',
       },
       {
-        title: 'Quản lý Danh mục Hệ thống',
+        stepTitle: 'Giới hạn Chi nhánh được phép quản lý & Bấm "Tạo tài khoản"',
         detail:
-          'Tại mục "Quản lý Danh mục", khai báo danh sách Phòng ban, Chức vụ vị trí, Loại hợp đồng dùng chung cho toàn tập đoàn hoặc riêng từng công ty.',
+          'Tích chọn cụ thể 1 hoặc nhiều Chi nhánh mà nhân sự đó phụ trách (hoặc để toàn công ty) rồi lưu lại.',
       },
     ],
   },
   {
-    id: 'admin-templates-variables-audit',
-    audience: 'SYSTEM_ADMIN',
-    title: '10. [Quản trị] Mẫu Hợp đồng Word (.DOCX), Biến trộn & Nhật ký Audit',
-    subtitle: 'Tải lên mẫu hợp đồng đa công ty, tra cứu từ điển biến và giám sát lịch sử hệ thống',
+    id: 'admin-mau-hop-dong-bien-tron',
+    menuOrder: 'Quản trị 02',
+    sidebarGroup: 'Menu Quản trị Hệ thống',
+    category: 'ADMIN',
+    adminOnly: true,
+    menuName: 'Khai báo Mẫu hợp đồng & Danh sách biến hợp đồng',
+    purpose: 'Tải lên các mẫu file Word (.DOCX) cho từng loại Hợp đồng / Quyết định và tra cứu từ điển biến trộn tự động.',
     href: '/contract-templates',
     icon: FileCheck,
-    summary:
-      'Chuẩn hóa mẫu hợp đồng lao động, mẫu quyết định nghỉ việc/sa thải bằng file Word (.docx) và kiểm soát mọi thao tác trên hệ thống.',
-    steps: [
+    whatItShows: [
+      'Menu "Khai báo Mẫu hợp đồng": Danh sách toàn bộ file mẫu Word (.DOCX) đang áp dụng cho toàn Tập đoàn hoặc riêng từng Công ty / Chi nhánh theo từng loại (HĐ Thử việc, HĐ Lao động, HĐ HTKD, QĐ Nghỉ việc, QĐ Sa thải, Xác nhận công nợ).',
+      'Menu "Danh sách biến hợp đồng": Bảng từ điển đầy đủ các thẻ biến {tenBien} kèm ví dụ minh họa và nút Copy 1 chạm.',
+    ],
+    whatYouCanDo: [
+      'Tải mẫu Word hiện tại về máy để chỉnh sửa câu chữ, sau đó tải bản cập nhật mới lên áp dụng ngay mà không cần sửa code.',
+      'Phân quyền mẫu hợp đồng riêng cho từng Công ty hoặc từng Chi nhánh cụ thể, bật/tắt trạng thái sử dụng của mẫu.',
+      'Sao chép các biến thông minh từ từ điển biến (hỗ trợ cả biến lương trách nhiệm {responsibilitySalary}, đọc số thành chữ, in hoa...).',
+    ],
+    howToCreateTitle: 'Cách đưa một Mẫu Hợp đồng Word (.DOCX) mới lên hệ thống',
+    howToCreateSteps: [
       {
-        title: 'Khai báo Mẫu Hợp đồng & Mẫu Quyết định (.DOCX)',
+        stepTitle: 'Chuẩn bị file Word (.docx) có chèn các biến {tenBien}',
         detail:
-          'Tại "Khai báo Mẫu hợp đồng", tải lên file Word (.docx) có gắn các thẻ biến {tenBien}, chọn Loại văn bản áp dụng (Hợp đồng thử việc, HĐ lao động, Quyết định Nghỉ việc, Quyết định Sa thải) và chọn áp dụng cho Tất cả công ty hoặc từng Công ty cụ thể.',
+          'Mở menu "Danh sách biến hợp đồng", bấm copy các biến cần điền tự động (VD: {hoTen}, {maNhanVien}, {soCCCD}, {baseSalary}, {responsibilitySalary}...) dán vào đúng vị trí trên file Word.',
       },
       {
-        title: 'Tra cứu Danh sách Biến Hợp đồng & Công thức tự động',
+        stepTitle: 'Vào "Khai báo Mẫu hợp đồng" -> Bấm "+ Tải lên Mẫu mới"',
         detail:
-          'Tại "Danh sách biến hợp đồng", tra cứu và sao chép nhanh các biến như {employeeName}, {employeeCode}, {cccdNumber}, {baseSalary}, hoặc dùng biểu thức tính toán trực tiếp như {1,07 * baseSalary}, chuyển số thành chữ {baseSalary | chu}, viết hoa {employeeName | upper}.',
+          'Đặt tên mẫu rõ ràng, chọn Loại hợp đồng/Quyết định tương ứng, chọn phạm vi áp dụng (Toàn Tập đoàn hoặc chọn các Công ty / Chi nhánh cụ thể) và đính kèm file .docx -> Lưu.',
+      },
+    ],
+  },
+  {
+    id: 'admin-cong-ty-danh-muc-nhat-ky',
+    menuOrder: 'Quản trị 03',
+    sidebarGroup: 'Menu Quản trị Hệ thống',
+    category: 'ADMIN',
+    adminOnly: true,
+    menuName: 'Quản lý Công ty, Phòng ban, Danh mục, Điều chuyển Kho & Nhật ký',
+    purpose: 'Quản trị cấu trúc tổ chức gốc của Tập đoàn, danh mục dùng chung và giám sát lịch sử thao tác toàn hệ thống.',
+    href: '/companies',
+    icon: FolderTree,
+    whatItShows: [
+      'Quản lý Công ty (/companies): Danh sách pháp nhân công ty thuộc Tập đoàn, mã số thuế, người đại diện pháp luật.',
+      'Quản lý Phòng ban (/departments) & Quản lý Danh mục (/catalogs): Cây sơ đồ Phòng ban -> Chức vụ -> Vị trí công việc, danh mục Loại hợp đồng, Danh mục mặt hàng Đồng phục & Size.',
+      'Điều chuyển Kho (/transfers) & Nhật ký Hệ thống (/audit-logs): Toàn bộ phiếu luân chuyển đồng phục liên chi nhánh và lịch sử truy vết ai đã thêm/sửa/xóa dữ liệu gì, vào lúc nào, từ IP nào.',
+    ],
+    whatYouCanDo: [
+      'Thêm pháp nhân Công ty mới hoặc Chi nhánh mới kèm mã tiền tố 2–4 ký tự để cấp Mã nhân viên tự động.',
+      'Khai báo thêm Phòng ban, Vị trí công việc mới hoặc mặt hàng Đồng phục mới cho toàn hệ thống.',
+      'Kiểm tra Nhật ký Hệ thống (Audit Logs) khi cần tra cứu lại lịch sử thay đổi lương, xóa hợp đồng, đổi trạng thái nhân sự hay đăng nhập.',
+    ],
+    howToCreateTitle: 'Cách thêm Danh mục / Phòng ban / Mặt hàng đồng phục mới',
+    howToCreateSteps: [
+      {
+        stepTitle: 'Mở "Quản lý Phòng ban" hoặc "Quản lý Danh mục"',
+        detail:
+          'Chọn đúng nhóm danh mục cần thêm (Phòng ban, Chức vụ, Vị trí công việc, Loại hợp đồng, hoặc Mặt hàng đồng phục).',
       },
       {
-        title: 'Giám sát Điều chuyển Kho & Nhật ký Hệ thống (Audit Logs)',
+        stepTitle: 'Bấm nút "+ Thêm mới", điền Tên hiển thị & Phạm vi áp dụng',
         detail:
-          'Truy cập "Điều chuyển Kho" để duyệt/giám sát luân chuyển vật tư toàn tập đoàn và "Nhật ký Hệ thống" để tra cứu lịch sử thao tác chi tiết theo người dùng, phân hệ và thời gian thực.',
+          'Nhập tên chuẩn xác, chọn áp dụng chung Toàn tập đoàn (hoặc riêng Công ty) rồi bấm Lưu — ngay lập tức các chi nhánh sẽ chọn được mục mới này trên biểu mẫu.',
       },
     ],
   },
@@ -339,47 +629,75 @@ const GUIDE_SECTIONS: GuideSection[] = [
 
 const FAQ_ITEMS = [
   {
-    q: 'Tại sao khi mới thêm nhân viên, ngày vào làm lại hiển thị "Ngày nhập lên app (Chưa có HĐ)"?',
-    a: 'Theo quy chuẩn nhân sự của Tập đoàn, ngày vào làm chính thức được tính từ ngày bắt đầu hiệu lực của hợp đồng đầu tiên. Ngay sau khi bạn tạo hợp đồng đầu tiên cho nhân viên, hệ thống sẽ tự động lấy ngày bắt đầu hợp đồng đó làm "Ngày vào làm chính thức".',
+    q: '1. Khi Marketing nhập ứng viên mới cho chi nhánh tôi thì tôi xem và xử lý ở đâu?',
+    a: 'Ngay khi Marketing nhập hoặc Import ứng viên thuộc chi nhánh của bạn, biểu tượng Chuông thông báo (🔔) ở góc trên bên phải màn hình sẽ hiện số đỏ. Bạn bấm vào Chuông (hoặc vào menu "Ứng cử viên"), gọi điện cho ứng viên rồi bấm nút "Đổi trạng thái" để chuyển sang "Đã liên hệ / Hẹn nộp" hoặc "Đã nộp hồ sơ". Khi ứng viên đã nộp hồ sơ, bạn bấm nút "Tạo HS NV" ngay trên dòng đó để mở sẵn biểu mẫu tiếp nhận nhân viên mới!',
   },
   {
-    q: 'Quy tắc sinh Mã nhân viên tự động hoạt động như thế nào?',
-    a: 'Hệ thống tự động ghép <Mã Chi nhánh> + A (đối với Khối Văn phòng, ví dụ: RGA0001, BLA0001, AGA0001) hoặc <Mã Chi nhánh> + B (đối với Khối Lái xe, ví dụ: RGB0001, BLB0001, AGB0001), theo sau là 4 chữ số tăng dần theo tổng số lượng nhân sự của khối đó tại chi nhánh.',
+    q: '2. Tại sao nhân viên mới tạo lại hiển thị trạng thái "Chưa có HĐ" và chưa có Ngày vào làm chính thức?',
+    a: 'Theo quy chuẩn của Tập đoàn, Ngày vào làm chính thức được tính theo Ngày bắt đầu của Hợp đồng đầu tiên. Khi mới nhập lý lịch ở bước Tiếp nhận, hệ thống ghi nhận Ngày nhập lên app. Ngay khi bạn vào "Hợp đồng & phụ lục" tạo hợp đồng đầu tiên cho nhân viên đó, Ngày vào làm chính thức và loại Hợp đồng sẽ tự động cập nhật!',
   },
   {
-    q: 'Vì sao tôi không tạo được hợp đồng mới cho một nhân viên?',
-    a: 'Hãy kiểm tra trạng thái của nhân viên đó. Nếu nhân viên đang ở trạng thái "Đang xác nhận công nợ", "Hoàn thành xác nhận công nợ" hoặc "Đã nghỉ việc / Đã sa thải", hệ thống sẽ khóa chức năng tạo hợp đồng mới. Nếu nhân viên không còn nghỉ việc nữa, hãy vào mục Xác nhận công nợ và bấm "Hủy xác nhận công nợ".',
+    q: '3. Tại sao trong mục "Chỉnh sửa / bổ sung hồ sơ", tôi không sửa được Mã nhân viên, Họ tên, Phòng ban và cũng không sửa được Lương trên hợp đồng?',
+    a: 'Để đảm bảo an toàn dữ liệu và phân quyền nội bộ: (1) Mã nhân viên, Họ tên và Tổ chức gốc được khóa không cho sửa tay ở tài khoản chi nhánh — khi nhân viên chuyển phòng ban, đổi chi nhánh hoặc thay đổi chức vụ, bạn bấm nút "Quyết định Điều chuyển / Bổ nhiệm" để hệ thống lưu lại lịch sử công tác chuẩn xác. (2) Mức Lương trên hợp đồng sau khi đã tạo chỉ tài khoản Quản trị hệ thống mới có quyền điều chỉnh; nếu nhập nhầm khi vừa tạo, bạn báo Quản trị hỗ trợ cập nhật.',
   },
   {
-    q: 'Làm thế nào để điều chuyển đồng phục từ chi nhánh của tôi sang công ty/chi nhánh khác?',
-    a: 'Vào mục "Kho đồng phục" -> Bấm nút "Tạo Phiếu Điều Chuyển" ở góc trên bên phải. Nơi gửi sẽ mặc định là Công ty và Chi nhánh của bạn; tại mục Nơi nhận, bạn có thể chọn bất kỳ Công ty và Chi nhánh nào trong toàn hệ thống.',
+    q: '4. Có trường hợp 1 nhân sự vừa chạy xe (Lái xe) vừa kiêm nhiệm việc Văn phòng thì nhập cùng số CCCD được không?',
+    a: 'Được! Hệ thống chỉ chặn khi tạo trùng 2 hồ sơ đang làm việc trong CÙNG 1 khối (ví dụ 2 hồ sơ cùng là Lái xe). Nếu nhân sự đó đang ở Khối Lái xe và kiêm nhiệm thêm công việc ở Khối Văn phòng, khi nhập CCCD hệ thống sẽ hiện bảng thông báo lịch sử để bạn xác nhận rồi vẫn cho phép tiếp nhận hồ sơ thứ 2 ở khối còn lại.',
   },
   {
-    q: 'Tôi có thể xác nhận ngừng BHXH ngay trong Hồ sơ nhân viên không?',
-    a: 'Có. Bạn chỉ cần mở Hồ sơ chi tiết của nhân viên -> chọn tab "Bảo hiểm xã hội" -> bấm nút "Xác nhận ngừng BHXH" màu đỏ ở góc phải để chốt ngừng tham gia bảo hiểm ngay lập tức.',
+    q: '5. Vì sao tôi không chọn được tên một nhân viên khi tạo Hợp đồng mới?',
+    a: 'Hãy kiểm tra trạng thái hiện tại của nhân viên đó. Nếu nhân viên đang ở trạng thái "Đang xác nhận công nợ" hoặc "Đã nghỉ việc / Sa thải", hệ thống tự động khóa không cho ký thêm hợp đồng mới. Nếu nhân viên đổi ý không nghỉ việc nữa, bạn mở hồ sơ nhân viên đó -> vào "Xác nhận Công nợ & Nghỉ việc" -> bấm "Hủy xác nhận công nợ" để khôi phục trạng thái làm việc bình thường.',
+  },
+  {
+    q: '6. Tại sao lần đầu đăng nhập trên máy tính lại hiện màn hình "Phòng chờ Phê duyệt Thiết bị" (mã NT-xxxx)?',
+    a: 'Đây là lớp bảo mật chống người lạ ở bên ngoài đăng nhập trái phép dù biết mật khẩu. Khi đăng nhập lần đầu trên trình duyệt máy tính làm việc, bạn bấm nút "Sao chép thông tin gửi Zalo Admin" để Quản trị hệ thống bấm Duyệt 1 lần duy nhất. Sau khi đã được duyệt cố định, trình duyệt trên máy đó sẽ được ghi nhớ lâu dài, các lần sau bạn vào thẳng mà không cần duyệt lại (trừ khi bạn đổi sang trình duyệt khác hoặc xóa sạch cookie trình duyệt).',
   },
 ];
 
 export default function UserGuidePage() {
   const [search, setSearch] = useState('');
-  const [activeFilter, setActiveFilter] = useState<'ALL' | 'BRANCH_HR' | 'SYSTEM_ADMIN' | 'FAQ'>('ALL');
+  const [activeCategory, setActiveCategory] = useState<'ALL' | GuideCategory | 'FAQ'>('ALL');
+  const [isSystemAdmin, setIsSystemAdmin] = useState<boolean>(() => {
+    const me = peekClientCache('/api/auth/me');
+    return Boolean(me?.user?.isSystemAdmin || me?.currentRole === 'SYSTEM_ADMIN');
+  });
 
-  const filteredSections = useMemo(() => {
+  useEffect(() => {
+    cachedFetchJson('/api/auth/me', 30000)
+      .then((me) => {
+        setIsSystemAdmin(Boolean(me?.user?.isSystemAdmin || me?.currentRole === 'SYSTEM_ADMIN'));
+      })
+      .catch(() => {});
+  }, []);
+
+  const visibleMenus = useMemo(
+    () => MENU_GUIDES.filter((item) => !item.adminOnly || isSystemAdmin),
+    [isSystemAdmin]
+  );
+
+  const filteredMenus = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return GUIDE_SECTIONS.filter((sec) => {
-      if (activeFilter === 'BRANCH_HR' && sec.audience !== 'BRANCH_HR') return false;
-      if (activeFilter === 'SYSTEM_ADMIN' && sec.audience !== 'SYSTEM_ADMIN') return false;
+    return visibleMenus.filter((item) => {
+      if (activeCategory !== 'ALL' && activeCategory !== 'FAQ' && item.category !== activeCategory) {
+        return false;
+      }
       if (!q) return true;
-      return (
-        sec.title.toLowerCase().includes(q) ||
-        sec.subtitle.toLowerCase().includes(q) ||
-        sec.summary.toLowerCase().includes(q) ||
-        sec.steps.some(
-          (st) => st.title.toLowerCase().includes(q) || st.detail.toLowerCase().includes(q)
-        )
-      );
+      const haystack = [
+        item.menuOrder,
+        item.sidebarGroup,
+        item.menuName,
+        item.purpose,
+        ...item.whatItShows,
+        ...item.whatYouCanDo,
+        item.howToCreateTitle,
+        ...item.howToCreateSteps.map((s) => `${s.stepTitle} ${s.detail}`),
+        ...(item.tips || []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
     });
-  }, [search, activeFilter]);
+  }, [visibleMenus, search, activeCategory]);
 
   const filteredFaqs = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -389,23 +707,75 @@ export default function UserGuidePage() {
     );
   }, [search]);
 
+  const scrollToMenuCard = (id: string) => {
+    if (activeCategory === 'FAQ') {
+      setActiveCategory('ALL');
+      setTimeout(() => {
+        document.getElementById(`guide-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+      return;
+    }
+    if (activeCategory !== 'ALL') {
+      const target = visibleMenus.find((m) => m.id === id);
+      if (target && target.category !== activeCategory) {
+        setActiveCategory('ALL');
+        setTimeout(() => {
+          document.getElementById(`guide-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+        return;
+      }
+    }
+    document.getElementById(`guide-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const categoryTabs: { key: 'ALL' | GuideCategory | 'FAQ'; label: string }[] = [
+    { key: 'ALL', label: `Tất cả Menu (${visibleMenus.length})` },
+    {
+      key: 'OVERVIEW',
+      label: `Tổng quan & Sổ tay (${visibleMenus.filter((m) => m.category === 'OVERVIEW').length})`,
+    },
+    {
+      key: 'HR',
+      label: `Quản lý Nhân sự (${visibleMenus.filter((m) => m.category === 'HR').length})`,
+    },
+    {
+      key: 'CONTRACTS',
+      label: `Hợp đồng & Biểu mẫu (${visibleMenus.filter((m) => m.category === 'CONTRACTS').length})`,
+    },
+    {
+      key: 'INVENTORY_BRANCH',
+      label: `Kho & Chi nhánh (${visibleMenus.filter((m) => m.category === 'INVENTORY_BRANCH').length})`,
+    },
+    ...(isSystemAdmin
+      ? [
+          {
+            key: 'ADMIN' as const,
+            label: `Quản trị Hệ thống (${visibleMenus.filter((m) => m.category === 'ADMIN').length})`,
+          },
+        ]
+      : []),
+    { key: 'FAQ', label: `Câu hỏi thường gặp (${FAQ_ITEMS.length})` },
+  ];
+
   return (
-    <div className="space-y-6 pb-10">
-      {/* Header Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
+    <div className="space-y-6 pb-12">
+      {/* 1. HERO HEADER & THANH CÔNG CỤ TRÊN CÙNG MÀN HÌNH */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F1F8E9] border border-[#C5E1A5] text-[#2E7D32] text-xs font-bold">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F1F8E9] border border-[#C5E1A5] text-[#2E7D32] text-xs font-bold">
               <Sparkles className="w-3.5 h-3.5" />
-              Cẩm nang Nghiệp vụ & Hướng dẫn Sử dụng Hệ thống
+              Cẩm nang Cầm tay chỉ việc theo từng Menu
             </div>
-            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2.5">
               <HelpCircle className="w-7 h-7 text-[#689f38] shrink-0" />
-              Giới thiệu & Hướng dẫn Sử dụng Phần mềm Quản trị Nhân sự
+              Hướng dẫn Sử dụng Phần mềm Quản trị Nhân sự Nam Thắng Group
             </h1>
-            <p className="text-sm text-slate-600 max-w-4xl leading-relaxed">
-              Hệ thống Quản trị Hồ sơ Lái xe, Nhân sự Văn phòng, Hợp đồng Lao động, Kho Đồng phục & Bảo hiểm Xã hội tập trung của{' '}
-              <strong className="text-slate-800">Tập đoàn Nam Thắng (Nam Thắng Group)</strong>. Tài liệu này hướng dẫn chi tiết từng bước thao tác cho cả Nhân sự Chi nhánh và Quản trị viên Hệ thống.
+            <p className="text-xs sm:text-sm text-slate-600 max-w-4xl leading-relaxed">
+              Tài liệu được trình bày trực quan đúng theo thứ tự thanh Menu bên trái màn hình của bạn: mỗi Menu đều giải thích rõ{' '}
+              <strong className="text-slate-800">1. Hiển thị nội dung gì</strong> →{' '}
+              <strong className="text-[#2E7D32]">2. Làm được những việc gì</strong> →{' '}
+              <strong className="text-slate-800">3. Thao tác Tạo mới / Xử lý từng bước như thế nào</strong>.
             </p>
           </div>
 
@@ -413,66 +783,97 @@ export default function UserGuidePage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-2 shadow-2xs transition cursor-pointer"
+              className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition cursor-pointer"
             >
-              <Printer className="w-4 h-4 text-slate-500" />
-              In / Xuất PDF Hướng dẫn
+              <Printer className="w-4 h-4 text-[#558B2F]" />
+              In / Xuất PDF Cẩm nang
             </button>
           </div>
         </div>
 
-        {/* Overview Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6 pt-5 border-t border-slate-100">
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#2E7D32] mb-1">
-              1. Chuẩn hóa Hồ sơ & Mã Nhân viên
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Tự động cấp mã nhân viên theo chi nhánh & khối: Khối Văn phòng (<code className="font-mono font-bold text-slate-800">RGA0001</code>, <code className="font-mono font-bold text-slate-800">BLA0001</code>...) và Khối Lái xe (<code className="font-mono font-bold text-slate-800">RGB0001</code>, <code className="font-mono font-bold text-slate-800">BLB0001</code>...), đồng bộ xuyên suốt với Hợp đồng, BHXH và Quá trình công tác.
-            </p>
+        {/* 3 nút trên thanh đỉnh màn hình ai cũng dùng mỗi ngày */}
+        <div className="pt-4 border-t border-slate-100 space-y-2.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <Compass className="w-4 h-4 text-[#689f38]" />
+            Làm quen 3 nút quan trọng ở góc trên bên phải màn hình (Thanh công cụ chung):
           </div>
-
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#2E7D32] mb-1">
-              2. Tự động hóa Hợp đồng & Quyết định
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-[#F1F8E9] border border-[#C5E1A5] flex items-center justify-center text-[#2E7D32] shrink-0">
+                <Building className="w-4 h-4" />
+              </div>
+              <div className="space-y-0.5 text-xs">
+                <div className="font-bold text-slate-900">1. Ô chọn Công ty / Chi nhánh</div>
+                <p className="text-slate-600 leading-relaxed">
+                  Nếu bạn phụ trách nhiều chi nhánh, bấm vào đây để chuyển đơn vị làm việc. Mọi danh sách nhân viên, hợp đồng, kho đồng phục bên dưới sẽ tự lọc theo đơn vị đang chọn.
+                </p>
+              </div>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Trộn dữ liệu nhân sự tự động vào mẫu Word (<code className="font-mono font-bold text-slate-800">.DOCX</code>) và xuất trực tiếp file <code className="font-mono font-bold text-slate-800">.PDF</code> cho Hợp đồng lao động, Quyết định Nghỉ việc và Quyết định Kỷ luật Sa thải.
-            </p>
+
+            <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-red-50 border border-red-200 flex items-center justify-center text-red-600 shrink-0">
+                <Bell className="w-4 h-4" />
+              </div>
+              <div className="space-y-0.5 text-xs">
+                <div className="font-bold text-slate-900">2. Chuông Thông báo (🔔 Chấm đỏ)</div>
+                <p className="text-slate-600 leading-relaxed">
+                  Tự động báo đỏ khi có <strong>Ứng cử viên mới từ Marketing</strong>, công việc đến hẹn trong <strong>Sổ tay nhân sự</strong>, hoặc <strong>Hợp đồng / Bằng lái / CCCD</strong> sắp hết hạn. Bấm vào là nhảy tới đúng nơi cần xử lý!
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
+                <KeyRound className="w-4 h-4" />
+              </div>
+              <div className="space-y-0.5 text-xs">
+                <div className="font-bold text-slate-900">3. Đổi mật khẩu & Bảo mật máy tính</div>
+                <p className="text-slate-600 leading-relaxed">
+                  Bấm nút <strong>Đổi mật khẩu</strong> cạnh tên bạn để đổi mật khẩu riêng. Máy tính làm việc chỉ cần gửi mã <code className="font-mono font-bold text-slate-800">NT-xxxx</code> cho Admin duyệt lần đầu là được ghi nhớ cố định lâu dài.
+                </p>
+              </div>
+            </div>
           </div>
+        </div>
 
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#2E7D32] mb-1">
-              3. Phân quyền Chi nhánh & Kiểm soát Công nợ
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Tài khoản nhân sự chi nhánh quản lý đúng phạm vi đơn vị mình, hỗ trợ tạo phiếu điều chuyển đồng phục liên công ty/chi nhánh và bắt buộc xác nhận công nợ trước khi giải quyết nghỉ việc.
-            </p>
+        {/* Sơ đồ nhảy nhanh đến từng Menu */}
+        <div className="pt-4 border-t border-slate-100 space-y-2 print:hidden">
+          <div className="text-xs font-bold text-slate-700">
+            Mục lục nhanh — Bấm vào tên Menu bạn muốn xem hướng dẫn:
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {visibleMenus.map((m) => {
+              const Icon = m.icon;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => scrollToMenuCard(m.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                    m.adminOnly
+                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+                      : 'bg-[#F1F8E9]/70 hover:bg-[#DCEDC8] text-[#1B5E20] border-[#C5E1A5]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{m.menuName}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 print:hidden">
+      {/* 2. THANH LỌC NHÓM MENU & TÌM KIẾM TỪ KHÓA */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 print:hidden sticky top-2 z-20">
         <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { key: 'ALL', label: `Tất cả hướng dẫn (${GUIDE_SECTIONS.length})` },
-            {
-              key: 'BRANCH_HR',
-              label: `Nhân sự Chi nhánh (${GUIDE_SECTIONS.filter((s) => s.audience === 'BRANCH_HR').length})`,
-            },
-            {
-              key: 'SYSTEM_ADMIN',
-              label: `Quản trị Hệ thống (${GUIDE_SECTIONS.filter((s) => s.audience === 'SYSTEM_ADMIN').length})`,
-            },
-            { key: 'FAQ', label: `Câu hỏi thường gặp (${FAQ_ITEMS.length})` },
-          ].map((tab) => (
+          {categoryTabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActiveFilter(tab.key as any)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                activeFilter === tab.key
+              onClick={() => setActiveCategory(tab.key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                activeCategory === tab.key
                   ? 'bg-[#2E7D32] text-white shadow-2xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
@@ -486,111 +887,178 @@ export default function UserGuidePage() {
           value={search}
           onSearch={setSearch}
           size="sm"
-          placeholder="Tìm nhanh nghiệp vụ (VD: mã nhân viên, công nợ, PDF...)"
-          className="w-full md:w-96"
+          placeholder="Gõ việc cần tìm (VD: tạo hợp đồng, nghỉ việc, ứng viên, đồng phục...)"
+          className="w-full xl:w-96 shrink-0"
         />
       </div>
 
-      {/* Main Guide Sections */}
-      {activeFilter !== 'FAQ' && (
-        <div className="space-y-4">
-          {filteredSections.map((sec) => {
-            const Icon = sec.icon;
-            return (
-              <div
-                key={sec.id}
-                className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4 break-inside-avoid"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#F1F8E9] border border-[#C5E1A5] flex items-center justify-center text-[#2E7D32] shrink-0 mt-0.5">
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-base font-bold text-slate-900">{sec.title}</h2>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            sec.audience === 'SYSTEM_ADMIN'
-                              ? 'bg-slate-100 text-slate-700 border-slate-300'
-                              : 'bg-[#F1F8E9] text-[#2E7D32] border-[#C5E1A5]'
-                          }`}
-                        >
-                          {sec.audience === 'SYSTEM_ADMIN'
-                            ? 'Quản trị Hệ thống (System Admin)'
-                            : 'Nhân sự Chi nhánh & Admin'}
-                        </span>
+      {/* 3. DANH SÁCH CHI TIẾT TỪNG MENU (3 CỘT TRỰC QUAN: HIỂN THỊ GÌ -> LÀM ĐƯỢC GÌ -> TẠO MỚI NTN) */}
+      {activeCategory !== 'FAQ' && (
+        <div className="space-y-5">
+          {filteredMenus.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              Không tìm thấy mục hướng dẫn nào khớp với từ khóa &ldquo;{search}&rdquo;.
+            </div>
+          ) : (
+            filteredMenus.map((item) => {
+              const Icon = item.icon;
+              return (
+                <section
+                  key={item.id}
+                  id={`guide-${item.id}`}
+                  className="scroll-mt-24 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden break-inside-avoid"
+                >
+                  {/* Đầu thẻ Menu */}
+                  <div className="px-5 py-4 bg-gradient-to-r from-[#F1F8E9] via-[#F8FAFC] to-white border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-11 h-11 rounded-xl bg-white border border-[#AED581] shadow-2xs flex items-center justify-center text-[#2E7D32] shrink-0 mt-0.5">
+                        <Icon className="w-5 h-5" />
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">{sec.subtitle}</p>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-[#2E7D32] text-white">
+                            {item.menuOrder}
+                          </span>
+                          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200">
+                            {item.sidebarGroup}
+                          </span>
+                          {item.adminOnly && (
+                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-white">
+                              Chỉ Quản trị Hệ thống
+                            </span>
+                          )}
+                        </div>
+                        <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                          Menu: {item.menuName}
+                        </h2>
+                        <p className="text-xs text-slate-600 leading-relaxed">{item.purpose}</p>
+                      </div>
                     </div>
-                  </div>
 
-                  <Link
-                    href={sec.href}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F1F8E9] hover:bg-[#DCEDC8] text-[#2E7D32] border border-[#C5E1A5] text-xs font-bold transition shrink-0 w-fit print:hidden"
-                  >
-                    <span>Mở phân hệ này</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-
-                <p className="text-xs text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-lg border border-slate-200/70 leading-relaxed">
-                  {sec.summary}
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {sec.steps.map((step, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3.5 rounded-xl border border-slate-200/90 bg-white hover:border-[#8BC34A] transition space-y-1"
+                    <Link
+                      href={item.href}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#8BC34A] hover:bg-[#7CB342] text-[#0F1F0E] font-bold text-xs shadow-2xs transition shrink-0 w-fit print:hidden"
                     >
-                      <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                        <span className="w-5 h-5 rounded-full bg-[#2E7D32] text-white text-[11px] flex items-center justify-center shrink-0">
-                          {idx + 1}
-                        </span>
-                        <span>{step.title}</span>
-                      </div>
-                      <p className="text-xs text-slate-600 leading-relaxed pl-7">{step.detail}</p>
-                    </div>
-                  ))}
-                </div>
+                      <span>Mở Menu này</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
 
-                {sec.notes && sec.notes.length > 0 && (
-                  <div className="rounded-lg bg-[#F1F8E9]/70 border border-[#C5E1A5] px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#2E7D32]">
-                    <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                    <div className="space-y-1">
-                      {sec.notes.map((n, i) => (
-                        <p key={i} className="font-medium leading-relaxed">
-                          {n}
-                        </p>
-                      ))}
+                  {/* Thân thẻ 3 cột trực quan */}
+                  <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    {/* CỘT 1: HIỂN THỊ NỘI DUNG GÌ? */}
+                    <div className="lg:col-span-4 rounded-xl bg-slate-50 border border-slate-200/90 p-4 flex flex-col space-y-3">
+                      <div className="flex items-center gap-2 pb-2 border-b border-slate-200/80">
+                        <span className="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                          <Eye className="w-4 h-4" />
+                        </span>
+                        <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
+                          1. Hiển thị nội dung gì?
+                        </h3>
+                      </div>
+                      <ul className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
+                        {item.whatItShows.map((line, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-sky-600 shrink-0 mt-1.5" />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* CỘT 2: LÀM ĐƯỢC GÌ? */}
+                    <div className="lg:col-span-4 rounded-xl bg-[#F1F8E9]/55 border border-[#C5E1A5] p-4 flex flex-col space-y-3">
+                      <div className="flex items-center gap-2 pb-2 border-b border-[#C5E1A5]/70">
+                        <span className="w-7 h-7 rounded-lg bg-[#DCEDC8] text-[#2E7D32] flex items-center justify-center shrink-0">
+                          <Zap className="w-4 h-4" />
+                        </span>
+                        <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#1B5E20]">
+                          2. Bạn làm được những gì?
+                        </h3>
+                      </div>
+                      <ul className="space-y-2.5 text-xs text-slate-800 leading-relaxed">
+                        {item.whatYouCanDo.map((line, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#2E7D32] shrink-0 mt-0.5" />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* CỘT 3: TẠO MỚI / THAO TÁC TỪNG BƯỚC NHƯ THẾ NÀO? */}
+                    <div className="lg:col-span-4 rounded-xl bg-white border-2 border-[#8BC34A]/60 p-4 flex flex-col space-y-3 shadow-2xs">
+                      <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+                        <span className="w-7 h-7 rounded-lg bg-[#8BC34A] text-[#0F1F0E] flex items-center justify-center shrink-0">
+                          <PlusCircle className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#2E7D32]">
+                            3. Tạo mới / Thao tác thế nào?
+                          </div>
+                          <h3 className="text-xs font-bold text-slate-900">{item.howToCreateTitle}</h3>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3">
+                        {item.howToCreateSteps.map((st, idx) => (
+                          <div key={idx} className="flex items-start gap-2.5 text-xs">
+                            <span className="px-1.5 py-0.5 rounded bg-[#2E7D32] text-white font-mono text-[10px] font-bold shrink-0 mt-0.5">
+                              B{idx + 1}
+                            </span>
+                            <div className="space-y-0.5">
+                              <div className="font-bold text-slate-900 leading-snug">{st.stepTitle}</div>
+                              <p className="text-slate-600 leading-relaxed">{st.detail}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                )}
-              </div>
-            );
-          })}
+
+                  {/* Khung Mẹo & Lưu ý thực tế ở chân thẻ */}
+                  {item.tips && item.tips.length > 0 && (
+                    <div className="px-5 pb-5">
+                      <div className="rounded-xl bg-amber-50/80 border border-amber-200 px-4 py-3 flex items-start gap-2.5 text-xs text-amber-950">
+                        <Lightbulb className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div className="space-y-1">
+                          {item.tips.map((tip, i) => (
+                            <p key={i} className="leading-relaxed">
+                              <strong className="font-bold">Lưu ý thực tế:</strong> {tip}
+                            </p>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              );
+            })
+          )}
         </div>
       )}
 
-      {/* FAQ Section */}
-      {(activeFilter === 'ALL' || activeFilter === 'FAQ') && (
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
+      {/* 4. CÂU HỎI THƯỜNG GẶP (FAQ) */}
+      {(activeCategory === 'ALL' || activeCategory === 'FAQ') && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4 break-inside-avoid">
           <div className="border-b border-slate-100 pb-3">
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-[#689f38]" />
-              Câu hỏi Thường gặp (FAQ) trong Quá trình Vận hành
+              Câu hỏi Thường gặp trong Quá trình Làm việc hằng ngày
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Giải đáp nhanh các tình huống nghiệp vụ thường gặp của nhân sự chi nhánh.
+              Giải đáp dễ hiểu các tình huống thực tế mà nhân sự chi nhánh hay gặp nhất.
             </p>
           </div>
 
-          <div className="divide-y divide-slate-100">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {filteredFaqs.map((faq, index) => (
-              <div key={index} className="py-3.5 first:pt-0 last:pb-0 space-y-1">
+              <div
+                key={index}
+                className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5"
+              >
                 <div className="text-xs font-bold text-slate-900 flex items-start gap-2">
-                  <ChevronRight className="w-4 h-4 text-[#689f38] shrink-0 mt-0.5" />
+                  <ChevronRight className="w-4 h-4 text-[#2E7D32] shrink-0 mt-0.5" />
                   <span>{faq.q}</span>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed pl-6">{faq.a}</p>
@@ -602,4 +1070,3 @@ export default function UserGuidePage() {
     </div>
   );
 }
-
