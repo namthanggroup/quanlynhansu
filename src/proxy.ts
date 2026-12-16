@@ -88,6 +88,7 @@ export async function proxy(request: NextRequest) {
         pathname.startsWith('/api/auth/') ||
         pathname === '/api/candidates' ||
         pathname.startsWith('/api/candidates/') ||
+        pathname.startsWith('/api/user-guide/') ||
         (method === 'GET' && (pathname === '/api/companies' || pathname === '/api/branches'));
       if (!allowedMarketingApi) {
         return NextResponse.json(
@@ -101,6 +102,8 @@ export async function proxy(request: NextRequest) {
     const allowedMarketingPages =
       pathname === '/candidates' ||
       pathname.startsWith('/candidates/') ||
+      pathname === '/user-guide' ||
+      pathname.startsWith('/user-guide/') ||
       pathname === '/login' ||
       pathname === '/device-pending';
     if (!allowedMarketingPages) {

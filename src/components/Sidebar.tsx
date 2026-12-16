@@ -95,7 +95,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { name: 'Quản lý Danh mục', subtitle: 'Chức vụ, vị trí, loại HĐ, đồng phục', href: '/catalogs', icon: FolderTree, systemAdminOnly: true },
       { name: 'Tài khoản & Thiết bị', subtitle: 'Phân quyền & xét duyệt thiết bị', href: '/users', icon: UserCog, systemAdminOnly: true },
       { name: 'Nhật ký Hệ thống', subtitle: 'Truy vết thao tác (Audit)', href: '/audit-logs', icon: History, systemAdminOnly: true },
-      { name: 'Hướng dẫn sử dụng', subtitle: 'Giới thiệu & cẩm nang nghiệp vụ', href: '/user-guide', icon: HelpCircle, subUserAllowed: true },
+      { name: 'Hướng dẫn sử dụng', subtitle: 'Giới thiệu & cẩm nang nghiệp vụ', href: '/user-guide', icon: HelpCircle, subUserAllowed: true, marketingAllowed: true },
     ],
   },
 ];
