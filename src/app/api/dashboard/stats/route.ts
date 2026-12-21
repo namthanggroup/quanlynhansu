@@ -440,6 +440,7 @@ export async function GET(req: Request) {
           marketingNotes: true,
           createdByName: true,
           createdAt: true,
+          updatedAt: true,
           companyId: true,
           branchId: true,
           branch: { select: { id: true, code: true, name: true } },
@@ -2414,6 +2415,7 @@ export async function GET(req: Request) {
           marketingNotes: c.marketingNotes,
           createdByName: c.createdByName,
           createdAt: c.createdAt,
+          updatedAt: c.updatedAt,
           branchName: c.branch?.name ? `CN ${c.branch.name}` : c.company?.name || '',
           branchCode: c.branch?.code || c.company?.code || '',
         })),
@@ -2447,7 +2449,32 @@ export async function GET(req: Request) {
       year,
     ]);
     const data = await getOrSetServerCache(statsCacheKey, 45000, runDashboard);
-    return NextResponse.json(data);
+
+    const recentCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const userNotifWhere: any = {
+      userId: payload.userId,
+      ...(isAllCompanies ? {} : { companyId }),
+      OR: [{ isRead: false }, { createdAt: { gte: recentCutoff } }],
+    };
+
+    const rawUserNotifs = isDirector
+      ? []
+      : await prisma.appNotification.findMany({
+          where: userNotifWhere,
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+        });
+
+    const unreadUserNotificationsCount = rawUserNotifs.filter((n) => !n.isRead).length;
+
+    return NextResponse.json({
+      ...data,
+      notifications: {
+        ...(data?.notifications || {}),
+        userNotifications: rawUserNotifs,
+        unreadUserNotificationsCount,
+      },
+    });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

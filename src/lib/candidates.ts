@@ -4,6 +4,7 @@ import {
   getEffectiveBranchFilter,
   isMarketingRole,
   isSystemAdminAllScope,
+  parseAllowedBranchIds,
 } from '@/lib/auth';
 import { formatVNDate } from '@/lib/date-format';
 
@@ -457,4 +458,174 @@ export async function getAvailableUnitsForCandidateUser(
       companyName: company.name,
     })),
   };
+}
+
+export async function notifyAreaHrOnCandidateUpdate(
+  prisma: any,
+  params: {
+    actorUserId: string;
+    actorName: string;
+    prevCandidate: {
+      id: string;
+      companyId: string;
+      branchId: string | null;
+      fullName: string;
+      phone: string;
+      source?: string | null;
+      marketingNotes?: string | null;
+      hrNotes?: string | null;
+      status?: string | null;
+      company?: { name?: string | null } | null;
+      branch?: { name?: string | null } | null;
+    };
+    nextCandidate: {
+      id: string;
+      companyId: string;
+      branchId: string | null;
+      fullName: string;
+      phone: string;
+      source?: string | null;
+      marketingNotes?: string | null;
+      hrNotes?: string | null;
+      status?: string | null;
+      company?: { name?: string | null } | null;
+      branch?: { name?: string | null } | null;
+    };
+  }
+): Promise<void> {
+  try {
+    const { actorUserId, actorName, prevCandidate, nextCandidate } = params;
+    const prevStatus = normalizeCandidateStatus(prevCandidate.status);
+    const nextStatus = normalizeCandidateStatus(nextCandidate.status);
+
+    const prevUnitLabel = prevCandidate.branch?.name
+      ? `CN ${prevCandidate.branch.name}`
+      : prevCandidate.company?.name || 'Đơn vị cũ';
+    const nextUnitLabel = nextCandidate.branch?.name
+      ? `CN ${nextCandidate.branch.name}`
+      : nextCandidate.company?.name || 'Đơn vị tiếp nhận';
+
+    const unitChanged =
+      prevCandidate.companyId !== nextCandidate.companyId ||
+      (prevCandidate.branchId || null) !== (nextCandidate.branchId || null);
+
+    const changes: string[] = [];
+    if (unitChanged) {
+      changes.push(`Đơn vị: ${prevUnitLabel} → ${nextUnitLabel}`);
+    }
+    if (prevCandidate.fullName !== nextCandidate.fullName) {
+      changes.push(`Họ tên: ${prevCandidate.fullName} → ${nextCandidate.fullName}`);
+    }
+    if (prevCandidate.phone !== nextCandidate.phone) {
+      changes.push(`SĐT: ${prevCandidate.phone} → ${nextCandidate.phone}`);
+    }
+    if (String(prevCandidate.source || '').trim() !== String(nextCandidate.source || '').trim()) {
+      changes.push(`Nguồn: ${nextCandidate.source || 'Đã xóa'}`);
+    }
+    if (
+      String(prevCandidate.marketingNotes || '').trim() !==
+      String(nextCandidate.marketingNotes || '').trim()
+    ) {
+      const notePreview = String(nextCandidate.marketingNotes || '').trim();
+      changes.push(
+        notePreview
+          ? `Ghi chú: "${notePreview.length > 70 ? `${notePreview.slice(0, 70)}...` : notePreview}"`
+          : 'Đã cập nhật ghi chú'
+      );
+    }
+    if (prevStatus !== nextStatus) {
+      changes.push(
+        `Trạng thái: ${getCandidateStatusLabel(prevStatus)} → ${getCandidateStatusLabel(nextStatus)}`
+      );
+    }
+    if (String(prevCandidate.hrNotes || '').trim() !== String(nextCandidate.hrNotes || '').trim()) {
+      const hrPreview = String(nextCandidate.hrNotes || '').trim();
+      if (hrPreview) {
+        changes.push(
+          `Ghi chú NS: "${hrPreview.length > 70 ? `${hrPreview.slice(0, 70)}...` : hrPreview}"`
+        );
+      }
+    }
+
+    if (changes.length === 0) return;
+
+    const targetAreas: Array<{ companyId: string; branchId: string | null }> = [
+      { companyId: nextCandidate.companyId, branchId: nextCandidate.branchId || null },
+    ];
+    if (unitChanged && prevCandidate.companyId) {
+      targetAreas.push({
+        companyId: prevCandidate.companyId,
+        branchId: prevCandidate.branchId || null,
+      });
+    }
+
+    const companyIds = Array.from(new Set(targetAreas.map((a) => a.companyId).filter(Boolean)));
+    if (companyIds.length === 0) return;
+
+    const [areaRoles, sysAdmins] = await Promise.all([
+      prisma.userCompanyRole.findMany({
+        where: {
+          companyId: { in: companyIds },
+          role: { in: ['HR', 'COMPANY_ADMIN'] },
+          user: { isActive: true },
+        },
+        select: {
+          userId: true,
+          companyId: true,
+          permissions: true,
+        },
+      }),
+      prisma.user.findMany({
+        where: { isSystemAdmin: true, isActive: true },
+        select: { id: true },
+      }),
+    ]);
+
+    // Map userId -> primary notification companyId
+    const recipientCompanyMap = new Map<string, string>();
+
+    for (const area of targetAreas) {
+      for (const r of areaRoles) {
+        if (r.companyId !== area.companyId) continue;
+        if (r.userId === actorUserId) continue;
+        const allowedBranches = parseAllowedBranchIds(r.permissions);
+        const matchesBranch =
+          allowedBranches.length === 0 ||
+          !area.branchId ||
+          allowedBranches.includes(area.branchId);
+        if (matchesBranch && !recipientCompanyMap.has(r.userId)) {
+          recipientCompanyMap.set(r.userId, nextCandidate.companyId);
+        }
+      }
+    }
+
+    for (const adm of sysAdmins) {
+      if (adm.id !== actorUserId && !recipientCompanyMap.has(adm.id)) {
+        recipientCompanyMap.set(adm.id, nextCandidate.companyId);
+      }
+    }
+
+    if (recipientCompanyMap.size === 0) return;
+
+    const title = unitChanged
+      ? `Chuyển đơn vị ứng viên: ${nextCandidate.fullName}`
+      : `Cập nhật ứng viên: ${nextCandidate.fullName} (${nextUnitLabel})`;
+    const message = `${actorName} vừa cập nhật ứng viên ${nextCandidate.fullName} (${nextCandidate.phone}) · ${nextUnitLabel}: ${changes.join(' | ')}`;
+    const link = `/candidates?search=${encodeURIComponent(nextCandidate.phone)}`;
+
+    const notifRows = Array.from(recipientCompanyMap.entries()).map(([uid, compId]) => ({
+      userId: uid,
+      companyId: compId,
+      title,
+      message,
+      link,
+      isRead: false,
+    }));
+
+    await prisma.appNotification.createMany({
+      data: notifRows,
+    });
+  } catch (err) {
+    console.error('[notifyAreaHrOnCandidateUpdate] Failed:', err);
+  }
 }

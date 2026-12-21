@@ -10,6 +10,7 @@ const DIRECTOR_ALLOWED_POST_PATHS = new Set([
   '/api/auth/switch-user',
   '/api/auth/change-password',
   '/api/employees/export',
+  '/api/notifications/read',
 ]);
 
 const PUBLIC_AUTH_API_PATHS = new Set([

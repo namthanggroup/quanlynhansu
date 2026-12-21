@@ -17,12 +17,14 @@ import {
   Shirt,
   ArrowLeftRight,
   UserPlus,
+  RefreshCw,
   BookOpen,
   Menu,
   KeyRound,
   MonitorSmartphone,
 } from 'lucide-react';
 import { cachedFetchJson, clearClientCache } from '@/lib/client-cache';
+import { formatVNDateTime } from '@/lib/date-format';
 import { removeVietnameseTones } from '@/components/ui/SearchableSelect';
 import { NAV_ITEMS } from '@/components/Sidebar';
 import { ModalShell } from '@/components/ui/ModalShell';
@@ -728,6 +730,11 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
               : (stats?.notifications?.pendingCandidatesCount ??
                 stats?.summary?.pendingCandidatesCount ??
                 pendingCandidates.length);
+            const userNotifications: any[] = isDirector
+              ? []
+              : (stats?.notifications?.userNotifications ?? []);
+            const userNotificationsCount = userNotifications.length;
+            const unreadUserNotifs = userNotifications.filter((n: any) => !n.isRead);
             const pendingDevicesCount = user?.isSystemAdmin ? pendingDevices.length : 0;
 
             const pendingDevicesSignature =
@@ -736,9 +743,15 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                 : undefined;
             const pendingCandidatesSignature =
               pendingCandidates.length > 0
-                ? `${pendingCandidatesCount}:${pendingCandidates.map((c: any) => c.id).join(',')}`
+                ? `${pendingCandidatesCount}:${pendingCandidates
+                    .map((c: any) => `${c.id}_${c.updatedAt || ''}`)
+                    .join(',')}`
                 : pendingCandidatesCount > 0
                 ? String(pendingCandidatesCount)
+                : undefined;
+            const userNotifsSignature =
+              unreadUserNotifs.length > 0
+                ? `${unreadUserNotifs.length}:${unreadUserNotifs.map((n: any) => n.id).join(',')}`
                 : undefined;
             const notebookSignature =
               dueNotebookTasks.length > 0
@@ -754,6 +767,9 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                 : undefined;
 
             const isPendingDeviceRead = isNotifItemRead('PENDING_DEVICES', pendingDevicesCount, pendingDevicesSignature);
+            const isUserNotifsRead =
+              unreadUserNotifs.length === 0 ||
+              isNotifItemRead('USER_DB_NOTIFS', unreadUserNotifs.length, userNotifsSignature);
             const isPendingCandidatesRead = isNotifItemRead(
               'PENDING_CANDIDATES',
               pendingCandidatesCount,
@@ -768,6 +784,7 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
             const activeCategoryCount =
               (pendingDevicesCount > 0 ? 1 : 0) +
+              (userNotificationsCount > 0 ? 1 : 0) +
               (pendingCandidatesCount > 0 ? 1 : 0) +
               (dueNotebookTasksCount > 0 ? 1 : 0) +
               (contractExpiringCount > 0 ? 1 : 0) +
@@ -780,6 +797,7 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
             const unreadNotifCount =
               (pendingDevicesCount > 0 && !isPendingDeviceRead ? 1 : 0) +
+              (!isUserNotifsRead ? unreadUserNotifs.length : 0) +
               (pendingCandidatesCount > 0 && !isPendingCandidatesRead ? 1 : 0) +
               (dueNotebookTasksCount > 0 && !isNotebookRead ? 1 : 0) +
               (contractExpiringCount > 0 && !isContractRead ? 1 : 0) +
@@ -790,14 +808,35 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
             const allMarkedRead = totalNotifCount > 0 && unreadNotifCount === 0;
 
+            const markDbNotifsRead = async (ids?: string[], markAll = false, unread = false) => {
+              try {
+                await fetch('/api/notifications/read', {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ ids, markAll, unread }),
+                });
+                clearClientCache('/api/dashboard/stats');
+                fetchNavbarStats(true);
+              } catch {}
+            };
+
             const handleToggleAllRead = (e: React.MouseEvent) => {
               e.preventDefault();
               e.stopPropagation();
               if (allMarkedRead) {
                 updateReadNotifMap({});
+                if (userNotificationsCount > 0) {
+                  markDbNotifsRead(
+                    userNotifications.map((n: any) => n.id),
+                    false,
+                    true
+                  );
+                }
               } else {
                 const next: Record<string, number | string> = {};
                 if (pendingDevicesCount > 0) next.PENDING_DEVICES = pendingDevicesSignature || pendingDevicesCount;
+                if (unreadUserNotifs.length > 0)
+                  next.USER_DB_NOTIFS = userNotifsSignature || unreadUserNotifs.length;
                 if (pendingCandidatesCount > 0)
                   next.PENDING_CANDIDATES = pendingCandidatesSignature || pendingCandidatesCount;
                 if (dueNotebookTasksCount > 0) next.HR_NOTEBOOK_DUE = notebookSignature || dueNotebookTasksCount;
@@ -807,6 +846,9 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                 if (pendingTransfersCount > 0) next.PENDING_TRANSFERS = transferSignature || pendingTransfersCount;
                 if (noContractCount > 0) next.NO_CONTRACT = noContractCount;
                 updateReadNotifMap(next);
+                if (unreadUserNotifs.length > 0) {
+                  markDbNotifsRead(undefined, true, false);
+                }
               }
             };
 
@@ -940,6 +982,113 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                             </div>
                           </div>
                         </Link>
+                      )}
+
+                      {userNotificationsCount > 0 && (
+                        <div
+                          className={`p-3.5 flex items-start gap-3 transition ${
+                            isUserNotifsRead ? 'bg-[#F8FAFC] opacity-80' : 'bg-[#F1F8E9]/80'
+                          }`}
+                        >
+                          <div className="w-8 h-8 rounded-lg bg-[#2E7D32] text-white border border-[#1B5E20] flex items-center justify-center shrink-0 mt-0.5">
+                            <RefreshCw className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`text-[#0F172A] ${
+                                  isUserNotifsRead ? 'font-semibold' : 'font-bold'
+                                }`}
+                              >
+                                Cập nhật thông tin ứng cử viên
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  if (isUserNotifsRead) {
+                                    const next = { ...readNotifMap };
+                                    delete next.USER_DB_NOTIFS;
+                                    updateReadNotifMap(next);
+                                    markDbNotifsRead(
+                                      userNotifications.map((n: any) => n.id),
+                                      false,
+                                      true
+                                    );
+                                  } else {
+                                    markNotifItemRead(
+                                      'USER_DB_NOTIFS',
+                                      unreadUserNotifs.length,
+                                      userNotifsSignature
+                                    );
+                                    markDbNotifsRead(
+                                      unreadUserNotifs.map((n: any) => n.id),
+                                      false,
+                                      false
+                                    );
+                                  }
+                                }}
+                                className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition cursor-pointer ${
+                                  isUserNotifsRead
+                                    ? 'bg-[#F1F5F9] text-[#64748B] border-[#E2E8F0]'
+                                    : 'bg-white text-[#2E7D32] border-[#8BC34A]'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    isUserNotifsRead ? 'bg-[#64748B]' : 'bg-[#DC2626]'
+                                  }`}
+                                />
+                                {isUserNotifsRead
+                                  ? 'Đã đọc'
+                                  : `${unreadUserNotifs.length} cập nhật mới`}
+                              </button>
+                            </div>
+
+                            <div className="mt-2 space-y-1.5">
+                              {userNotifications.slice(0, 6).map((n: any) => (
+                                <Link
+                                  key={n.id}
+                                  href={n.link || '/candidates'}
+                                  onClick={() => {
+                                    if (!n.isRead) {
+                                      markDbNotifsRead([n.id], false, false);
+                                    }
+                                    setIsNotifOpen(false);
+                                    if (typeof window !== 'undefined') {
+                                      setTimeout(() => {
+                                        window.dispatchEvent(new Event('hrms:apply-candidate-query'));
+                                      }, 50);
+                                    }
+                                  }}
+                                  className={`block px-2.5 py-2 rounded-md border text-[11px] transition ${
+                                    n.isRead
+                                      ? 'bg-white/70 border-[#E2E8F0] text-[#475569] hover:bg-white'
+                                      : 'bg-white border-[#8BC34A] text-[#0F172A] shadow-2xs hover:bg-[#F1F8E9]/40'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-[#0F172A] truncate">
+                                      {n.title}
+                                    </span>
+                                    {!n.isRead && (
+                                      <span className="shrink-0 w-2 h-2 rounded-full bg-[#DC2626]" />
+                                    )}
+                                  </div>
+                                  <div className="mt-0.5 text-[11px] text-[#334155] leading-snug break-words">
+                                    {n.message}
+                                  </div>
+                                  {n.createdAt && (
+                                    <div className="mt-1 text-[10px] font-mono text-[#64748B]">
+                                      {formatVNDateTime(n.createdAt)}
+                                    </div>
+                                  )}
+                                </Link>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
                       )}
 
                       {pendingCandidatesCount > 0 && (

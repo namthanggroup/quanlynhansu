@@ -14,6 +14,7 @@ import {
   getCandidateStatusLabel,
   isCandidateCreatedTodayVN,
   normalizeCandidateStatus,
+  notifyAreaHrOnCandidateUpdate,
 } from '@/lib/candidates';
 
 export async function PATCH(
@@ -222,6 +223,13 @@ export async function PATCH(
 
     const finalStatus = normalizeCandidateStatus(updated.status);
     const statusChanged = finalStatus !== prevStatus;
+
+    await notifyAreaHrOnCandidateUpdate(prisma, {
+      actorUserId: payload.userId,
+      actorName: payload.fullName || 'Hệ thống',
+      prevCandidate: existing,
+      nextCandidate: updated,
+    });
 
     writeAuditLog({
       userId: payload.userId,

@@ -281,10 +281,13 @@ export function DateInput({
     return '';
   })();
 
-  const isFullWidth = className.includes('w-full') || className.includes('flex-1');
+  const isFullWidth =
+    className.includes('w-full') ||
+    className.includes('flex-1') ||
+    className.includes('nt-input');
 
   return (
-    <div className={`relative inline-flex items-center ${isFullWidth ? 'w-full' : ''}`}>
+    <div className={`relative inline-flex items-center min-w-0 ${isFullWidth ? 'w-full' : ''}`}>
       <input
         {...rest}
         ref={textInputRef}
@@ -301,7 +304,7 @@ export function DateInput({
         onFocus={handleTextFocus}
         onBlur={handleTextBlur}
         maxLength={10}
-        className={`${className} ${!readOnly && !disabled ? 'pr-8' : ''} font-mono tabular-nums`}
+        className={`${className} min-w-0 ${!readOnly && !disabled ? 'pr-8' : ''} font-mono tabular-nums`}
       />
       {!readOnly && !disabled && (
         <>

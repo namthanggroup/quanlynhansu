@@ -99,8 +99,8 @@ const STATUS_META: Record<
     label: 'Đã phỏng vấn - Không đạt',
     shortLabel: 'Đã phỏng vấn - Không đạt',
     desc: 'Ứng viên đã đến phỏng vấn / kiểm tra tay lái nhưng chưa đạt yêu cầu',
-    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
-    cardActiveClass: 'border-orange-500 bg-orange-50/70 ring-1 ring-orange-500',
+    badgeClass: 'bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]',
+    cardActiveClass: 'border-[#EA580C] bg-[#FFF7ED] ring-1 ring-[#EA580C]',
     icon: UserX,
   },
   CANDIDATE_REJECTED: {
@@ -271,7 +271,8 @@ export default function CandidatesPage() {
   const [savingStatus, setSavingStatus] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    const syncUrlFilters = () => {
+      if (typeof window === 'undefined') return;
       const sp = new URLSearchParams(window.location.search);
       const st = sp.get('status');
       if (
@@ -287,7 +288,15 @@ export default function CandidatesPage() {
       ) {
         setStatusFilter(st);
       }
-    }
+      const q = sp.get('search');
+      if (q !== null) {
+        setSearch(q);
+      }
+    };
+
+    syncUrlFilters();
+    window.addEventListener('popstate', syncUrlFilters);
+    window.addEventListener('hrms:apply-candidate-query', syncUrlFilters);
     cachedFetchJson('/api/auth/me', 30000)
       .then((data) => {
         if (data?.user) {
@@ -295,6 +304,10 @@ export default function CandidatesPage() {
         }
       })
       .catch(() => {});
+    return () => {
+      window.removeEventListener('popstate', syncUrlFilters);
+      window.removeEventListener('hrms:apply-candidate-query', syncUrlFilters);
+    };
   }, []);
 
   const isSystemAdmin = Boolean(currentUser?.isSystemAdmin);
@@ -1089,8 +1102,8 @@ export default function CandidatesPage() {
 
       {/* Filter Bar */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xs p-3.5 space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-          <div className="md:col-span-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 xl:grid-cols-12 gap-2.5 items-end">
+          <div className="sm:col-span-2 lg:col-span-3 xl:col-span-3">
             <label className="block text-[11px] font-semibold text-[#475569] mb-1">
               Tìm kiếm ứng cử viên
             </label>
@@ -1101,7 +1114,7 @@ export default function CandidatesPage() {
             />
           </div>
 
-          <div className="md:col-span-2">
+          <div className="sm:col-span-1 lg:col-span-3 xl:col-span-2">
             <label className="block text-[11px] font-semibold text-[#475569] mb-1">
               Đơn vị / Chi nhánh tiếp nhận
             </label>
@@ -1113,7 +1126,7 @@ export default function CandidatesPage() {
             />
           </div>
 
-          <div className="md:col-span-2">
+          <div className="sm:col-span-1 lg:col-span-2 xl:col-span-2">
             <label className="block text-[11px] font-semibold text-[#475569] mb-1">
               Trạng thái ứng viên
             </label>
@@ -1125,7 +1138,7 @@ export default function CandidatesPage() {
             />
           </div>
 
-          <div className="md:col-span-2">
+          <div className="sm:col-span-1 lg:col-span-2 xl:col-span-2">
             <label className="block text-[11px] font-semibold text-[#475569] mb-1">
               Nguồn ứng viên
             </label>
@@ -1137,26 +1150,27 @@ export default function CandidatesPage() {
             />
           </div>
 
-          <div className="md:col-span-3 flex items-end gap-2">
-            <div className="grid grid-cols-2 gap-2 flex-1">
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">Từ ngày nhập</label>
-                <DateInput value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">Đến ngày nhập</label>
-                <DateInput value={toDate} onChange={(e) => setToDate(e.target.value)} />
-              </div>
+          <div className="sm:col-span-1 lg:col-span-2 xl:col-span-3 grid grid-cols-2 gap-2">
+            <div className="min-w-0">
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1 whitespace-nowrap">
+                Từ ngày nhập
+              </label>
+              <DateInput
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                className="nt-input w-full !text-xs !px-2.5 !pr-7"
+              />
             </div>
-            <Button
-              variant="secondary"
-              size="md"
-              title="Làm mới dữ liệu"
-              onClick={fetchCandidates}
-              className="shrink-0 px-3"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </Button>
+            <div className="min-w-0">
+              <label className="block text-[11px] font-semibold text-[#475569] mb-1 whitespace-nowrap">
+                Đến ngày nhập
+              </label>
+              <DateInput
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                className="nt-input w-full !text-xs !px-2.5 !pr-7"
+              />
+            </div>
           </div>
         </div>
 
@@ -1244,6 +1258,14 @@ export default function CandidatesPage() {
                 Xóa bộ lọc
               </button>
             )}
+            <button
+              type="button"
+              title="Làm mới dữ liệu"
+              onClick={fetchCandidates}
+              className="p-1.5 rounded border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#334155] cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
           </div>
         </div>
       </div>
