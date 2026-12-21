@@ -37,8 +37,16 @@ export function isDirectorRole(payload: UserSessionPayload | null | undefined): 
   return Boolean(payload && !payload.isSystemAdmin && isReadOnlyNoContractRole(payload.roleInCompany));
 }
 
+export function isMarketingRoleCode(role?: string | null): boolean {
+  return role === 'MARKETING' || role === 'MARKETING_MANAGER';
+}
+
+export function isMarketingManagerRole(payload: UserSessionPayload | null | undefined): boolean {
+  return Boolean(payload && !payload.isSystemAdmin && payload.roleInCompany === 'MARKETING_MANAGER');
+}
+
 export function isMarketingRole(payload: UserSessionPayload | null | undefined): boolean {
-  return Boolean(payload && !payload.isSystemAdmin && payload.roleInCompany === 'MARKETING');
+  return Boolean(payload && !payload.isSystemAdmin && isMarketingRoleCode(payload.roleInCompany));
 }
 
 export function getEffectiveCompanyId(payload: UserSessionPayload | null | undefined): string | null {

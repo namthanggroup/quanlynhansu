@@ -312,11 +312,14 @@ export default function CandidatesPage() {
 
   const isSystemAdmin = Boolean(currentUser?.isSystemAdmin);
   const roleInCompany = String(currentUser?.roleInCompany || '');
-  const isMarketing = !isSystemAdmin && roleInCompany === 'MARKETING';
+  const isMarketingManager = !isSystemAdmin && roleInCompany === 'MARKETING_MANAGER';
+  const isMarketingStaff = !isSystemAdmin && roleInCompany === 'MARKETING';
+  const isMarketing = isMarketingStaff || isMarketingManager;
   const isReadOnlyDirector =
     !isSystemAdmin && (roleInCompany === 'DIRECTOR' || roleInCompany === 'SUPERVISORY_BOARD');
   const canCreateCandidate = isSystemAdmin || isMarketing;
-  const canUpdateCandidateStatus = !isReadOnlyDirector && !isMarketing;
+  const canUpdateCandidateStatus = !isReadOnlyDirector && (!isMarketing || isMarketingManager);
+  const canCreateEmployeeFromCandidate = !isReadOnlyDirector && !isMarketing;
   const todayVNDisplay = formatVNDate(new Date(), '');
 
   const sourceSuggestions = useMemo(() => {
@@ -818,7 +821,9 @@ export default function CandidatesPage() {
               </h1>
               {isMarketing && (
                 <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#F1F8E9] text-[#2E7D32] border border-[#C5E1A5]">
-                  Kênh Marketing — Toàn Tập đoàn
+                  {isMarketingManager
+                    ? 'Trưởng phòng Marketing — Toàn Tập đoàn'
+                    : 'Kênh Marketing — Toàn Tập đoàn'}
                 </span>
               )}
             </div>
@@ -1362,14 +1367,15 @@ export default function CandidatesPage() {
                   const isCreatedToday =
                     Boolean(todayVNDisplay) && formatVNDate(c.createdAt, '') === todayVNDisplay;
 
-                  const canEditInfo = isSystemAdmin || (isMarketing && isPending);
+                  const canEditInfo =
+                    isSystemAdmin || isMarketingManager || (isMarketingStaff && isPending);
 
                   const canDelete =
                     isSystemAdmin ||
                     (isMarketing &&
                       isPending &&
                       isCreatedToday &&
-                      (!c.createdById || c.createdById === currentUser?.id));
+                      (isMarketingManager || !c.createdById || c.createdById === currentUser?.id));
 
                   const prefillEmployeeHref = `/employees?prefillCandidate=1&fullName=${encodeURIComponent(
                     c.fullName || ''
@@ -1502,7 +1508,7 @@ export default function CandidatesPage() {
                               </button>
                             )}
 
-                            {canUpdateCandidateStatus && isSubmitted && (
+                            {canCreateEmployeeFromCandidate && isSubmitted && (
                               <Link
                                 href={prefillEmployeeHref}
                                 title="Mở biểu mẫu tiếp nhận Hồ sơ Nhân viên với sẵn Họ tên, SĐT & Chi nhánh"

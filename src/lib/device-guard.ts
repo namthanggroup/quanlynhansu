@@ -517,8 +517,11 @@ export async function buildApprovedUserSession(
   if (!user || user.isActive === false) return null;
 
   const totalCompaniesCount = user.isSystemAdmin ? 0 : await prisma.company.count();
-  const isMarketingUser =
-    !user.isSystemAdmin && user.companyRoles.some((r) => r.role === 'MARKETING');
+  const marketingRoleObj = !user.isSystemAdmin
+    ? user.companyRoles.find((r) => r.role === 'MARKETING_MANAGER') ||
+      user.companyRoles.find((r) => r.role === 'MARKETING')
+    : null;
+  const isMarketingUser = Boolean(marketingRoleObj);
   const isSupervisoryAllCompanies =
     !user.isSystemAdmin &&
     user.companyRoles.some((r) => r.role === 'SUPERVISORY_BOARD') &&
@@ -541,8 +544,8 @@ export async function buildApprovedUserSession(
     }));
   const firstRole = user.isSystemAdmin
     ? 'SYSTEM_ADMIN'
-    : isMarketingUser
-    ? 'MARKETING'
+    : marketingRoleObj
+    ? marketingRoleObj.role
     : isSupervisoryAllCompanies
     ? 'SUPERVISORY_BOARD'
     : firstRoleObj?.role || 'EMPLOYEE';

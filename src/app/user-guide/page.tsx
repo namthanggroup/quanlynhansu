@@ -509,7 +509,7 @@ export default function UserGuidePage() {
       .catch(() => {});
   }, []);
 
-  const isMarketingOnly = role === 'MARKETING';
+  const isMarketingOnly = role === 'MARKETING' || role === 'MARKETING_MANAGER';
 
   const visibleGroups = useMemo(() => {
     if (!isMarketingOnly) return GUIDE_GROUPS;

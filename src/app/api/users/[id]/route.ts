@@ -11,6 +11,7 @@ const allowedRoles = [
   'SYSTEM_ADMIN',
   'SUPERVISORY_BOARD',
   'DIRECTOR',
+  'MARKETING_MANAGER',
   'MARKETING',
   'COMPANY_ADMIN',
   'HR',
@@ -41,7 +42,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     const email = body.email?.trim().toLowerCase();
     const isTargetSystemAdmin = body.role === 'SYSTEM_ADMIN' || (body.role === undefined && current.isSystemAdmin);
     const isTargetSupervisory = body.role === 'SUPERVISORY_BOARD';
-    const isTargetMarketing = body.role === 'MARKETING';
+    const isTargetMarketing = body.role === 'MARKETING' || body.role === 'MARKETING_MANAGER';
 
     const nextLinkedEmployeeId =
       body.linkedEmployeeId !== undefined
@@ -139,7 +140,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       if (isTargetMarketing) {
         for (const cid of marketingCompanyIds) {
           await tx.userCompanyRole.create({
-            data: { userId: id, companyId: cid, role: 'MARKETING', permissions: null },
+            data: { userId: id, companyId: cid, role: body.role, permissions: null },
           });
         }
       } else if (isTargetSupervisory) {

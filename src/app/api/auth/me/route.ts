@@ -41,7 +41,9 @@ export async function GET() {
           },
         },
       }),
-      payload.isSystemAdmin || payload.roleInCompany === 'MARKETING'
+      payload.isSystemAdmin ||
+      payload.roleInCompany === 'MARKETING' ||
+      payload.roleInCompany === 'MARKETING_MANAGER'
         ? prisma.company.findMany({
             select: {
               id: true,
@@ -65,8 +67,11 @@ export async function GET() {
       return NextResponse.json({ user: null }, { status: 401 });
     }
 
-    const isMarketingUser =
-      !user.isSystemAdmin && user.companyRoles.some((r) => r.role === 'MARKETING');
+    const marketingRoleObj = !user.isSystemAdmin
+      ? user.companyRoles.find((r) => r.role === 'MARKETING_MANAGER') ||
+        user.companyRoles.find((r) => r.role === 'MARKETING')
+      : null;
+    const isMarketingUser = Boolean(marketingRoleObj);
 
     const fullCompaniesForMarketing =
       isMarketingUser && !allCompanies
@@ -160,8 +165,8 @@ export async function GET() {
 
     const currentRole = user.isSystemAdmin
       ? 'SYSTEM_ADMIN'
-      : isMarketingUser
-      ? 'MARKETING'
+      : marketingRoleObj
+      ? marketingRoleObj.role
       : isAllScope && user.companyRoles.some((r) => r.role === 'SUPERVISORY_BOARD')
       ? 'SUPERVISORY_BOARD'
       : user.companyRoles.find((r) => r.companyId === activeCompany?.id)?.role ||

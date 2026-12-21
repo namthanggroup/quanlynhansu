@@ -193,7 +193,11 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
   const fetchNavbarStats = (bypassCache = false) => {
     if (!user) return;
-    if (!user.isSystemAdmin && user.roleInCompany === 'MARKETING') return;
+    if (
+      !user.isSystemAdmin &&
+      (user.roleInCompany === 'MARKETING' || user.roleInCompany === 'MARKETING_MANAGER')
+    )
+      return;
     if (user.isSystemAdmin) {
       fetch('/api/devices', { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
@@ -223,7 +227,12 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
   }, [pathname, user?.id, user?.isSystemAdmin, user?.roleInCompany]);
 
   useEffect(() => {
-    if (!user || (!user.isSystemAdmin && user.roleInCompany === 'MARKETING')) return;
+    if (
+      !user ||
+      (!user.isSystemAdmin &&
+        (user.roleInCompany === 'MARKETING' || user.roleInCompany === 'MARKETING_MANAGER'))
+    )
+      return;
     const handleRefresh = () => fetchNavbarStats(true);
     window.addEventListener('hrms:refresh-notifications', handleRefresh);
     window.addEventListener('focus', handleRefresh);
@@ -343,7 +352,7 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
       const curPath = typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
       let nextHref = '/';
 
-      if (targetRole === 'MARKETING') {
+      if (targetRole === 'MARKETING' || targetRole === 'MARKETING_MANAGER') {
         nextHref = '/candidates';
       } else if (targetRole === 'SYSTEM_ADMIN') {
         nextHref = curPath;
@@ -696,7 +705,11 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
 
           {/* Notifications */}
           {(() => {
-            if (user && !user.isSystemAdmin && user.roleInCompany === 'MARKETING') {
+            if (
+              user &&
+              !user.isSystemAdmin &&
+              (user.roleInCompany === 'MARKETING' || user.roleInCompany === 'MARKETING_MANAGER')
+            ) {
               return null;
             }
             const isDirector = Boolean(
@@ -1668,6 +1681,8 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                             ? 'bg-[#7CB342] text-white border-[#689F38]'
                             : acc.roleCode === 'DIRECTOR'
                             ? 'bg-[#F1F8E9] text-[#2E7D32] border-[#C5E1A5]'
+                            : acc.roleCode === 'MARKETING_MANAGER'
+                            ? 'bg-[#F1F8E9] text-[#1B5E20] border-[#8BC34A]'
                             : acc.roleCode === 'MARKETING'
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
                             : 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]';
@@ -1763,6 +1778,8 @@ export default function Navbar({ onOpenMobileMenu }: NavbarProps) {
                       <Shield className="w-3 h-3 text-[#2E7D32]" />
                       {user.isSystemAdmin
                         ? 'Quản trị hệ thống'
+                        : user.roleInCompany === 'MARKETING_MANAGER'
+                        ? 'Trưởng phòng Marketing'
                         : user.roleInCompany === 'MARKETING'
                         ? 'Marketing (Ứng cử viên)'
                         : user.roleInCompany || 'Nhân sự'}

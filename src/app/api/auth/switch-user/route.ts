@@ -44,6 +44,11 @@ const ROLE_META: Record<
     subtitle: 'Kế toán Tiền lương',
     priority: 7,
   },
+  MARKETING_MANAGER: {
+    badge: 'TP Marketing',
+    subtitle: 'Trưởng phòng Marketing',
+    priority: 7.5,
+  },
   MARKETING: {
     badge: 'Marketing',
     subtitle: 'Chuyên viên Marketing',
@@ -126,13 +131,17 @@ export async function GET() {
     const accounts = users
       .map((u) => {
         const roles = u.companyRoles || [];
-        const isMarketing = !u.isSystemAdmin && roles.some((r) => r.role === 'MARKETING');
+        const marketingRoleObj = !u.isSystemAdmin
+          ? roles.find((r) => r.role === 'MARKETING_MANAGER') ||
+            roles.find((r) => r.role === 'MARKETING')
+          : null;
+        const isMarketing = Boolean(marketingRoleObj);
         const isSupervisory = !u.isSystemAdmin && roles.some((r) => r.role === 'SUPERVISORY_BOARD');
 
         const roleCode = u.isSystemAdmin
           ? 'SYSTEM_ADMIN'
-          : isMarketing
-          ? 'MARKETING'
+          : marketingRoleObj
+          ? marketingRoleObj.role
           : isSupervisory
           ? 'SUPERVISORY_BOARD'
           : roles[0]?.role || 'EMPLOYEE';
@@ -281,7 +290,10 @@ export async function POST(req: Request) {
     const response = NextResponse.json({
       success: true,
       targetRole: session.firstRole,
-      redirectTo: session.firstRole === 'MARKETING' ? '/candidates' : '/',
+      redirectTo:
+        session.firstRole === 'MARKETING' || session.firstRole === 'MARKETING_MANAGER'
+          ? '/candidates'
+          : '/',
       targetUser: {
         id: targetUser.id,
         email: targetUser.email,

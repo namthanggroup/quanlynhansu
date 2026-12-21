@@ -5,6 +5,7 @@ import {
   verifyToken,
   isDirectorRole,
   isMarketingRole,
+  isMarketingManagerRole,
   getAllowedBranchIdsForUser,
 } from '@/lib/auth';
 import { writeAuditLog } from '@/lib/audit-log';
@@ -51,21 +52,23 @@ export async function PATCH(
 
     const prevStatus = normalizeCandidateStatus(existing.status);
     const isMarketing = isMarketingRole(payload);
+    const isMarketingManager = isMarketingManagerRole(payload);
+    const isMarketingStaffOnly = isMarketing && !isMarketingManager;
     const body = await req.json();
 
-    if (isMarketing) {
+    if (isMarketingStaffOnly) {
       if (body.status !== undefined && normalizeCandidateStatus(body.status) !== prevStatus) {
         return NextResponse.json(
           {
             error:
-              'Tài khoản Marketing chỉ tạo và cập nhật thông tin ứng viên ban đầu. Việc liên hệ và chuyển trạng thái do Nhân sự đơn vị thực hiện.',
+              'Tài khoản Chuyên viên Marketing chỉ tạo và cập nhật thông tin ứng viên ban đầu. Việc chuyển trạng thái do Trưởng phòng Marketing hoặc Nhân sự đơn vị thực hiện.',
           },
           { status: 403 }
         );
       }
       if (body.hrNotes !== undefined) {
         return NextResponse.json(
-          { error: 'Ghi chú liên hệ tuyển dụng chỉ dành cho Nhân sự đơn vị.' },
+          { error: 'Ghi chú liên hệ tuyển dụng chỉ dành cho Nhân sự đơn vị hoặc Trưởng phòng Marketing.' },
           { status: 403 }
         );
       }
@@ -73,12 +76,12 @@ export async function PATCH(
         return NextResponse.json(
           {
             error:
-              'Ứng viên này đã được Nhân sự đơn vị tiếp nhận xử lý nên không thể chỉnh sửa thông tin gốc.',
+              'Ứng viên này đã được tiếp nhận xử lý nên tài khoản Chuyên viên Marketing không thể chỉnh sửa thông tin gốc.',
           },
           { status: 403 }
         );
       }
-    } else if (!payload.isSystemAdmin) {
+    } else if (!payload.isSystemAdmin && !isMarketingManager) {
       if (existing.companyId !== payload.activeCompanyId) {
         return NextResponse.json(
           { error: 'Ứng cử viên này không thuộc đơn vị bạn đang phụ trách' },
@@ -181,8 +184,8 @@ export async function PATCH(
       }
     }
 
-    // Cập nhật trạng thái & ghi chú nhân sự
-    if (!isMarketing) {
+    // Cập nhật trạng thái & ghi chú nhân sự (cho HR, Quản trị Công ty, Admin & Trưởng phòng Marketing)
+    if (!isMarketingStaffOnly) {
       if (body.hrNotes !== undefined) {
         updateData.hrNotes = String(body.hrNotes || '').trim() || null;
         updateData.handledById = payload.userId;
@@ -298,6 +301,7 @@ export async function DELETE(
 
     const currentStatus = normalizeCandidateStatus(existing.status);
     const isMarketing = isMarketingRole(payload);
+    const isMarketingManager = isMarketingManagerRole(payload);
 
     if (!payload.isSystemAdmin) {
       if (isMarketing) {
@@ -313,7 +317,7 @@ export async function DELETE(
             { status: 403 }
           );
         }
-        if (existing.createdById && existing.createdById !== payload.userId) {
+        if (!isMarketingManager && existing.createdById && existing.createdById !== payload.userId) {
           return NextResponse.json(
             { error: 'Bạn chỉ có thể xóa ứng viên do chính mình tạo' },
             { status: 403 }

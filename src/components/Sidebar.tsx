@@ -148,7 +148,8 @@ export default function Sidebar({
 
   const isDirector =
     !isSystemAdmin && (roleInCompany === 'DIRECTOR' || roleInCompany === 'SUPERVISORY_BOARD');
-  const isMarketing = !isSystemAdmin && roleInCompany === 'MARKETING';
+  const isMarketing =
+    !isSystemAdmin && (roleInCompany === 'MARKETING' || roleInCompany === 'MARKETING_MANAGER');
 
   const isItemVisible = (item: NavItem) => {
     if (isMarketing) {

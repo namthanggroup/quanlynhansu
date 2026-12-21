@@ -11,6 +11,7 @@ const allowedRoles = [
   'SYSTEM_ADMIN',
   'SUPERVISORY_BOARD',
   'DIRECTOR',
+  'MARKETING_MANAGER',
   'MARKETING',
   'COMPANY_ADMIN',
   'HR',
@@ -180,7 +181,7 @@ export async function POST(request: Request) {
     const email = body.email?.trim().toLowerCase();
     const isTargetSystemAdmin = body.role === 'SYSTEM_ADMIN' || body.isSystemAdmin === true;
     const isTargetSupervisory = body.role === 'SUPERVISORY_BOARD';
-    const isTargetMarketing = body.role === 'MARKETING';
+    const isTargetMarketing = body.role === 'MARKETING' || body.role === 'MARKETING_MANAGER';
 
     const rawLinkedEmpId = String(body.linkedEmployeeId || '').trim() || null;
     const linkedEmp = rawLinkedEmpId
@@ -260,7 +261,7 @@ export async function POST(request: Request) {
               companyRoles: {
                 create: marketingCompanyIds.map((cid) => ({
                   companyId: cid,
-                  role: 'MARKETING',
+                  role: body.role,
                   permissions: null,
                 })),
               },
