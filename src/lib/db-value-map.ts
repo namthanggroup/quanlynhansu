@@ -47,6 +47,7 @@ export const APP_TO_DB_VALUE: Record<string, string> = {
   CANDIDATE_PENDING: 'CHƯA NỘP HỒ SƠ',
   CANDIDATE_CONTACTED: 'ĐÃ LIÊN HỆ / HẸN NỘP',
   CANDIDATE_SUBMITTED: 'ĐÃ NỘP HỒ SƠ',
+  CANDIDATE_INTERVIEW_FAILED: 'ĐÃ PHỎNG VẤN - KHÔNG ĐẠT',
   CANDIDATE_REJECTED: 'KHÔNG NỘP / TỪ CHỐI',
 
   PROMOTION: 'THĂNG CHỨC',

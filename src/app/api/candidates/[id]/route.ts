@@ -204,7 +204,7 @@ export async function PATCH(
         } else if (nextStatus === 'CANDIDATE_SUBMITTED') {
           updateData.contactedAt = existing.contactedAt || now;
           updateData.submittedAt = existing.submittedAt || now;
-        } else if (nextStatus === 'CANDIDATE_REJECTED') {
+        } else if (nextStatus === 'CANDIDATE_INTERVIEW_FAILED' || nextStatus === 'CANDIDATE_REJECTED') {
           updateData.contactedAt = existing.contactedAt || now;
           updateData.submittedAt = null;
         }

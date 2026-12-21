@@ -18,6 +18,7 @@ export type CandidateStatusCode =
   | 'CANDIDATE_PENDING'
   | 'CANDIDATE_CONTACTED'
   | 'CANDIDATE_SUBMITTED'
+  | 'CANDIDATE_INTERVIEW_FAILED'
   | 'CANDIDATE_REJECTED';
 
 export const CANDIDATE_STATUS_OPTIONS: Array<{
@@ -45,10 +46,16 @@ export const CANDIDATE_STATUS_OPTIONS: Array<{
     description: 'Ứng viên đã nộp hồ sơ thành công tại đơn vị (Tính tỉ lệ thành công)',
   },
   {
+    value: 'CANDIDATE_INTERVIEW_FAILED',
+    label: 'Đã phỏng vấn - Không đạt',
+    shortLabel: 'Đã phỏng vấn - Không đạt',
+    description: 'Ứng viên đã đến phỏng vấn / kiểm tra tay lái nhưng chưa đạt yêu cầu',
+  },
+  {
     value: 'CANDIDATE_REJECTED',
     label: 'Không nộp / Từ chối',
     shortLabel: 'Không nộp / Từ chối',
-    description: 'Ứng viên không nộp hồ sơ, không liên lạc được hoặc không phù hợp',
+    description: 'Không liên lạc được hoặc ứng viên từ chối / không đến nộp hồ sơ',
   },
 ];
 
@@ -59,6 +66,14 @@ export function normalizeCandidateStatus(raw?: string | null): CandidateStatusCo
   }
   if (s === 'CANDIDATE_SUBMITTED' || s === 'ĐÃ NỘP HỒ SƠ' || s === 'DA NOP HO SO') {
     return 'CANDIDATE_SUBMITTED';
+  }
+  if (
+    s === 'CANDIDATE_INTERVIEW_FAILED' ||
+    s === 'ĐÃ PHỎNG VẤN - KHÔNG ĐẠT' ||
+    s === 'DA PHONG VAN - KHONG DAT' ||
+    s === 'ĐÃ PHỎNG VẤN – KHÔNG ĐẠT'
+  ) {
+    return 'CANDIDATE_INTERVIEW_FAILED';
   }
   if (s === 'CANDIDATE_REJECTED' || s === 'KHÔNG NỘP / TỪ CHỐI' || s === 'KHONG NOP / TU CHOI') {
     return 'CANDIDATE_REJECTED';
@@ -212,6 +227,7 @@ export interface CandidateSummaryStats {
   pending: number;
   contacted: number;
   submitted: number;
+  interviewFailed: number;
   rejected: number;
   successRate: number;
 }
@@ -234,6 +250,7 @@ export function computeCandidateAnalytics(rows: any[]): {
   let pending = 0;
   let contacted = 0;
   let submitted = 0;
+  let interviewFailed = 0;
   let rejected = 0;
 
   const unitMap = new Map<string, CandidateUnitBreakdownItem>();
@@ -243,6 +260,7 @@ export function computeCandidateAnalytics(rows: any[]): {
     if (st === 'CANDIDATE_PENDING') pending++;
     else if (st === 'CANDIDATE_CONTACTED') contacted++;
     else if (st === 'CANDIDATE_SUBMITTED') submitted++;
+    else if (st === 'CANDIDATE_INTERVIEW_FAILED') interviewFailed++;
     else if (st === 'CANDIDATE_REJECTED') rejected++;
 
     const companyId = row.companyId || '';
@@ -268,6 +286,7 @@ export function computeCandidateAnalytics(rows: any[]): {
         pending: 0,
         contacted: 0,
         submitted: 0,
+        interviewFailed: 0,
         rejected: 0,
         successRate: 0,
       };
@@ -278,6 +297,7 @@ export function computeCandidateAnalytics(rows: any[]): {
     if (st === 'CANDIDATE_PENDING') item.pending++;
     else if (st === 'CANDIDATE_CONTACTED') item.contacted++;
     else if (st === 'CANDIDATE_SUBMITTED') item.submitted++;
+    else if (st === 'CANDIDATE_INTERVIEW_FAILED') item.interviewFailed++;
     else if (st === 'CANDIDATE_REJECTED') item.rejected++;
   }
 
@@ -300,6 +320,7 @@ export function computeCandidateAnalytics(rows: any[]): {
       pending,
       contacted,
       submitted,
+      interviewFailed,
       rejected,
       successRate,
     },

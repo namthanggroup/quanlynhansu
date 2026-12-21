@@ -9,6 +9,7 @@ import {
   Clock,
   PhoneCall,
   CheckCircle2,
+  UserX,
   XCircle,
   TrendingUp,
   Building2,
@@ -43,6 +44,7 @@ type CandidateStatusCode =
   | 'CANDIDATE_PENDING'
   | 'CANDIDATE_CONTACTED'
   | 'CANDIDATE_SUBMITTED'
+  | 'CANDIDATE_INTERVIEW_FAILED'
   | 'CANDIDATE_REJECTED';
 
 const DEFAULT_SOURCE_SUGGESTIONS = [
@@ -93,10 +95,18 @@ const STATUS_META: Record<
     cardActiveClass: 'border-[#7CB342] bg-[#F1F8E9] ring-1 ring-[#7CB342]',
     icon: CheckCircle2,
   },
+  CANDIDATE_INTERVIEW_FAILED: {
+    label: 'Đã phỏng vấn - Không đạt',
+    shortLabel: 'Đã phỏng vấn - Không đạt',
+    desc: 'Ứng viên đã đến phỏng vấn / kiểm tra tay lái nhưng chưa đạt yêu cầu',
+    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
+    cardActiveClass: 'border-orange-500 bg-orange-50/70 ring-1 ring-orange-500',
+    icon: UserX,
+  },
   CANDIDATE_REJECTED: {
     label: 'Không nộp / Từ chối',
     shortLabel: 'Không nộp / Từ chối',
-    desc: 'Không liên lạc được, ứng viên từ chối hoặc không đạt yêu cầu',
+    desc: 'Không liên lạc được hoặc ứng viên từ chối / không đến nộp hồ sơ',
     badgeClass: 'bg-red-50 text-red-700 border-red-200',
     cardActiveClass: 'border-red-400 bg-red-50/70 ring-1 ring-red-400',
     icon: XCircle,
@@ -145,6 +155,7 @@ interface SummaryStats {
   pending: number;
   contacted: number;
   submitted: number;
+  interviewFailed: number;
   rejected: number;
   successRate: number;
 }
@@ -210,6 +221,7 @@ export default function CandidatesPage() {
     pending: 0,
     contacted: 0,
     submitted: 0,
+    interviewFailed: 0,
     rejected: 0,
     successRate: 0,
   });
@@ -269,6 +281,7 @@ export default function CandidatesPage() {
           'CANDIDATE_PENDING',
           'CANDIDATE_CONTACTED',
           'CANDIDATE_SUBMITTED',
+          'CANDIDATE_INTERVIEW_FAILED',
           'CANDIDATE_REJECTED',
         ].includes(st)
       ) {
@@ -303,6 +316,20 @@ export default function CandidatesPage() {
       ...sourceSuggestions.map((s) => ({ value: s, label: s })),
     ];
   }, [sourceSuggestions]);
+
+  const statusFilterOptions = useMemo(() => {
+    return [
+      { value: 'ALL', label: `Tất cả trạng thái (${summary.total})` },
+      { value: 'CANDIDATE_PENDING', label: `Chưa nộp hồ sơ (${summary.pending})` },
+      { value: 'CANDIDATE_CONTACTED', label: `Đã liên hệ / Hẹn nộp (${summary.contacted})` },
+      { value: 'CANDIDATE_SUBMITTED', label: `Đã nộp hồ sơ (${summary.submitted})` },
+      {
+        value: 'CANDIDATE_INTERVIEW_FAILED',
+        label: `Đã phỏng vấn - Không đạt (${summary.interviewFailed ?? 0})`,
+      },
+      { value: 'CANDIDATE_REJECTED', label: `Không nộp / Từ chối (${summary.rejected})` },
+    ];
+  }, [summary]);
 
   const parseUnitSelection = (val: string): { companyId?: string; branchId?: string } => {
     if (!val || val === 'ALL') return {};
@@ -852,8 +879,8 @@ export default function CandidatesPage() {
         </div>
       </div>
 
-      {/* 5 KPI & Conversion Rate Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      {/* 6 KPI & Conversion Rate Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <button
           type="button"
           onClick={() => setStatusFilter('ALL')}
@@ -922,7 +949,30 @@ export default function CandidatesPage() {
           <div className="mt-1 text-[11px] text-[#2E7D32] font-medium">✓ Đạt (Tính thành công)</div>
         </button>
 
-        <div className="col-span-2 lg:col-span-1 bg-[#F1F8E9] rounded-xl border border-[#C5E1A5] p-3.5 flex flex-col justify-between">
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter(
+              statusFilter === 'CANDIDATE_INTERVIEW_FAILED' ? 'ALL' : 'CANDIDATE_INTERVIEW_FAILED'
+            )
+          }
+          className={`text-left bg-white rounded-xl border p-3.5 transition cursor-pointer ${
+            statusFilter === 'CANDIDATE_INTERVIEW_FAILED'
+              ? 'border-orange-400 ring-1 ring-orange-400 bg-orange-50/40 shadow-2xs'
+              : 'border-[#E2E8F0] hover:border-orange-300'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-semibold text-orange-800">
+            <span>Đã PV - Không đạt</span>
+            <UserX className="w-4 h-4 text-orange-600" />
+          </div>
+          <div className="mt-1.5 text-2xl font-bold text-orange-700 font-mono">
+            {summary.interviewFailed ?? 0}
+          </div>
+          <div className="mt-1 text-[11px] text-[#64748B]">Đã phỏng vấn, chưa đạt yêu cầu</div>
+        </button>
+
+        <div className="bg-[#F1F8E9] rounded-xl border border-[#C5E1A5] p-3.5 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs font-bold text-[#1B5E20]">
             <span>Tỉ lệ thành công</span>
             <TrendingUp className="w-4 h-4 text-[#2E7D32]" />
@@ -984,6 +1034,7 @@ export default function CandidatesPage() {
                   <th className="text-center px-3 py-2.5">Chưa nộp HS</th>
                   <th className="text-center px-3 py-2.5">Đã liên hệ</th>
                   <th className="text-center px-3 py-2.5">Đã nộp HS</th>
+                  <th className="text-center px-3 py-2.5">PV không đạt</th>
                   <th className="text-center px-3 py-2.5">Từ chối</th>
                   <th className="text-left px-4 py-2.5 min-w-[180px]">Tỉ lệ thành công</th>
                 </tr>
@@ -1012,6 +1063,7 @@ export default function CandidatesPage() {
                       <td className="px-3 py-2.5 text-center font-mono text-amber-700">{u.pending}</td>
                       <td className="px-3 py-2.5 text-center font-mono text-sky-700">{u.contacted}</td>
                       <td className="px-3 py-2.5 text-center font-mono font-bold text-[#2E7D32]">{u.submitted}</td>
+                      <td className="px-3 py-2.5 text-center font-mono text-orange-700">{u.interviewFailed ?? 0}</td>
                       <td className="px-3 py-2.5 text-center font-mono text-red-600">{u.rejected}</td>
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-2">
@@ -1049,7 +1101,7 @@ export default function CandidatesPage() {
             />
           </div>
 
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <label className="block text-[11px] font-semibold text-[#475569] mb-1">
               Đơn vị / Chi nhánh tiếp nhận
             </label>
@@ -1058,6 +1110,18 @@ export default function CandidatesPage() {
               options={filterUnitOptions}
               onChange={(val) => setUnitFilter(val || 'ALL')}
               placeholder="Tất cả đơn vị / chi nhánh"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+              Trạng thái ứng viên
+            </label>
+            <SearchableSelect
+              value={statusFilter}
+              options={statusFilterOptions}
+              onChange={(val) => setStatusFilter(val || 'ALL')}
+              placeholder="Tất cả trạng thái"
             />
           </div>
 
@@ -1073,24 +1137,23 @@ export default function CandidatesPage() {
             />
           </div>
 
-          <div className="md:col-span-3 grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[11px] font-semibold text-[#475569] mb-1">Từ ngày nhập</label>
-              <DateInput value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+          <div className="md:col-span-3 flex items-end gap-2">
+            <div className="grid grid-cols-2 gap-2 flex-1">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#475569] mb-1">Từ ngày nhập</label>
+                <DateInput value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#475569] mb-1">Đến ngày nhập</label>
+                <DateInput value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              </div>
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-[#475569] mb-1">Đến ngày nhập</label>
-              <DateInput value={toDate} onChange={(e) => setToDate(e.target.value)} />
-            </div>
-          </div>
-
-          <div className="md:col-span-1 flex items-center justify-end">
             <Button
               variant="secondary"
               size="md"
               title="Làm mới dữ liệu"
               onClick={fetchCandidates}
-              className="w-full"
+              className="shrink-0 px-3"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
@@ -1104,6 +1167,10 @@ export default function CandidatesPage() {
               { key: 'CANDIDATE_PENDING', label: `Chưa nộp hồ sơ (${summary.pending})` },
               { key: 'CANDIDATE_CONTACTED', label: `Đã liên hệ / Hẹn nộp (${summary.contacted})` },
               { key: 'CANDIDATE_SUBMITTED', label: `Đã nộp hồ sơ (${summary.submitted})` },
+              {
+                key: 'CANDIDATE_INTERVIEW_FAILED',
+                label: `Đã phỏng vấn - Không đạt (${summary.interviewFailed ?? 0})`,
+              },
               { key: 'CANDIDATE_REJECTED', label: `Không nộp / Từ chối (${summary.rejected})` },
             ].map((tab) => (
               <button
@@ -1781,6 +1848,7 @@ export default function CandidatesPage() {
                     'CANDIDATE_PENDING',
                     'CANDIDATE_CONTACTED',
                     'CANDIDATE_SUBMITTED',
+                    'CANDIDATE_INTERVIEW_FAILED',
                     'CANDIDATE_REJECTED',
                   ] as CandidateStatusCode[]
                 ).map((code) => {

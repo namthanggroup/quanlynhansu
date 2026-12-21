@@ -67,6 +67,7 @@ export async function POST(req: Request) {
       { header: 'Chưa nộp hồ sơ', key: 'pending', width: 18 },
       { header: 'Đã liên hệ / Hẹn nộp', key: 'contacted', width: 22 },
       { header: 'Đã nộp hồ sơ (Thành công)', key: 'submitted', width: 26 },
+      { header: 'Đã phỏng vấn - Không đạt', key: 'interviewFailed', width: 24 },
       { header: 'Không nộp / Từ chối', key: 'rejected', width: 20 },
       { header: 'Tỉ lệ thành công (%)', key: 'successRateText', width: 22 },
     ];
@@ -95,6 +96,7 @@ export async function POST(req: Request) {
         pending: u.pending,
         contacted: u.contacted,
         submitted: u.submitted,
+        interviewFailed: u.interviewFailed,
         rejected: u.rejected,
         successRateText: `${u.successRate}%`,
       });
@@ -103,8 +105,8 @@ export async function POST(req: Request) {
         cell.font = {
           size: 10,
           name: 'Arial',
-          bold: colNumber === 7 || colNumber === 9,
-          color: colNumber === 9 ? { argb: 'FF2E7D32' } : undefined,
+          bold: colNumber === 7 || colNumber === 10,
+          color: colNumber === 10 ? { argb: 'FF2E7D32' } : undefined,
         };
         cell.alignment = {
           vertical: 'middle',
@@ -127,6 +129,7 @@ export async function POST(req: Request) {
       pending: summary.pending,
       contacted: summary.contacted,
       submitted: summary.submitted,
+      interviewFailed: summary.interviewFailed,
       rejected: summary.rejected,
       successRateText: `${summary.successRate}%`,
     });
