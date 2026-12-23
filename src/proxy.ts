@@ -25,7 +25,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const method = request.method.toUpperCase();
 
-  if (PUBLIC_AUTH_API_PATHS.has(pathname)) {
+  if (PUBLIC_AUTH_API_PATHS.has(pathname) || pathname.startsWith('/api/external/')) {
     return NextResponse.next();
   }
 
