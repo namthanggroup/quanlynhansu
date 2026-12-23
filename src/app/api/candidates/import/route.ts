@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import ExcelJS from 'exceljs';
 import { prisma } from '@/lib/prisma';
 import { verifyToken, isMarketingRole } from '@/lib/auth';
-import { writeAuditLog } from '@/lib/audit-log';
+import { extractIpAddress, writeAuditLog } from '@/lib/audit-log';
 import { formatPersonName } from '@/lib/date-format';
 import {
   cleanPhoneNumber,
@@ -305,7 +305,7 @@ export async function POST(req: Request) {
     }
 
     if (toInsert.length > 0) {
-      await prisma.$transaction(
+      const createdCandidates = await prisma.$transaction(
         toInsert.map((item) =>
           prisma.candidate.create({
             data: {
@@ -322,6 +322,37 @@ export async function POST(req: Request) {
           })
         )
       );
+
+      const clientIp = extractIpAddress(req);
+      try {
+        await prisma.auditLog.createMany({
+          data: createdCandidates.map((created, idx) => {
+            const meta = toInsert[idx];
+            return {
+              userId: payload.userId,
+              companyId: created.companyId,
+              action: 'IMPORT',
+              module: 'CANDIDATE',
+              recordId: created.id,
+              ipAddress: clientIp,
+              detailsJson: JSON.stringify({
+                message: `Import ứng cử viên từ file Excel (${file.name}) — Đơn vị: ${meta.unitLabel}`,
+                fileName: file.name,
+                nextStatus: 'CANDIDATE_PENDING',
+                changes: [
+                  { label: 'Đơn vị tiếp nhận', to: meta.unitLabel },
+                  ...(meta.source ? [{ label: 'Nguồn ứng viên', to: meta.source }] : []),
+                  ...(meta.marketingNotes
+                    ? [{ label: 'Ghi chú (Marketing)', to: meta.marketingNotes }]
+                    : []),
+                ],
+              }),
+            };
+          }),
+        });
+      } catch (logErr) {
+        console.error('[Candidate Import Per-Record AuditLog Error]:', logErr);
+      }
 
       writeAuditLog({
         userId: payload.userId,

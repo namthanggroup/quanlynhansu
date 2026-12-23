@@ -7,7 +7,7 @@ import {
   isMarketingRole,
   getAllowedBranchIdsForUser,
 } from '@/lib/auth';
-import { writeAuditLog } from '@/lib/audit-log';
+import { extractIpAddress } from '@/lib/audit-log';
 import { formatPersonName } from '@/lib/date-format';
 import {
   buildCandidateWhereClause,
@@ -243,23 +243,34 @@ export async function POST(req: Request) {
       },
     });
 
-    writeAuditLog({
-      userId: payload.userId,
-      companyId: resolvedCompanyId,
-      action: 'CREATE',
-      module: 'CANDIDATE',
-      recordId: created.id,
-      details: {
-        message: `Thêm ứng cử viên mới: ${created.fullName} (${created.phone}) — Đơn vị: ${
-          resolvedBranchName ? `CN ${resolvedBranchName}` : resolvedCompanyName
-        }`,
-        fullName: created.fullName,
-        phone: created.phone,
-        companyId: resolvedCompanyId,
-        branchId: resolvedBranchId,
-      },
-      req,
-    });
+    const unitLabel = resolvedBranchName ? `CN ${resolvedBranchName}` : resolvedCompanyName;
+    try {
+      await prisma.auditLog.create({
+        data: {
+          userId: payload.userId,
+          companyId: resolvedCompanyId,
+          action: 'CREATE',
+          module: 'CANDIDATE',
+          recordId: created.id,
+          ipAddress: extractIpAddress(req),
+          detailsJson: JSON.stringify({
+            message: `Thêm ứng cử viên mới: ${created.fullName} (${created.phone}) — Đơn vị: ${unitLabel}`,
+            fullName: created.fullName,
+            phone: created.phone,
+            companyId: resolvedCompanyId,
+            branchId: resolvedBranchId,
+            nextStatus: 'CANDIDATE_PENDING',
+            changes: [
+              { label: 'Đơn vị tiếp nhận', to: unitLabel },
+              ...(source ? [{ label: 'Nguồn ứng viên', to: source }] : []),
+              ...(marketingNotes ? [{ label: 'Ghi chú (Marketing)', to: marketingNotes }] : []),
+            ],
+          }),
+        },
+      });
+    } catch (logErr) {
+      console.error('[Candidate Create AuditLog Error]:', logErr);
+    }
 
     return NextResponse.json(
       {

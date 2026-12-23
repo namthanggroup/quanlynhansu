@@ -26,6 +26,10 @@ import {
   ChevronUp,
   Copy,
   ArrowUpRight,
+  ArrowRight,
+  Eye,
+  History,
+  Loader2,
 } from 'lucide-react';
 import TablePagination from '@/components/TablePagination';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
@@ -189,6 +193,29 @@ interface ImportResultData {
   }>;
 }
 
+interface CandidateLogChange {
+  label: string;
+  from?: string;
+  to?: string;
+}
+
+interface CandidateActivityLogItem {
+  id: string;
+  action: 'CREATE' | 'IMPORT' | 'UPDATE' | 'DELETE';
+  eventType: 'CREATE' | 'IMPORT' | 'STATUS_CHANGE' | 'HR_NOTE_UPDATE' | 'INFO_UPDATE';
+  createdAt: string;
+  actorName: string;
+  actorUsername: string;
+  actorRoleLabel: string;
+  message: string;
+  prevStatus: CandidateStatusCode | null;
+  prevStatusLabel: string | null;
+  nextStatus: CandidateStatusCode | null;
+  nextStatusLabel: string | null;
+  hrNotes: string | null;
+  changes: CandidateLogChange[];
+}
+
 function getTodayIsoVN(): string {
   const now = new Date(Date.now() + 7 * 3600 * 1000);
   return now.toISOString().slice(0, 10);
@@ -269,6 +296,12 @@ export default function CandidatesPage() {
   const [nextHrNotes, setNextHrNotes] = useState('');
   const [statusError, setStatusError] = useState('');
   const [savingStatus, setSavingStatus] = useState(false);
+
+  // Candidate Detail & Operation Log Modal
+  const [detailTarget, setDetailTarget] = useState<CandidateItem | null>(null);
+  const [detailLogs, setDetailLogs] = useState<CandidateActivityLogItem[]>([]);
+  const [loadingDetailLogs, setLoadingDetailLogs] = useState(false);
+  const [detailLogsError, setDetailLogsError] = useState('');
 
   useEffect(() => {
     const syncUrlFilters = () => {
@@ -681,6 +714,29 @@ export default function CandidatesPage() {
       c.status === 'CANDIDATE_PENDING' ? 'CANDIDATE_CONTACTED' : c.status
     );
     setNextHrNotes(c.hrNotes || '');
+  };
+
+  const openDetailModal = async (c: CandidateItem) => {
+    setDetailTarget(c);
+    setDetailLogs([]);
+    setDetailLogsError('');
+    setLoadingDetailLogs(true);
+    try {
+      const res = await fetch(`/api/candidates/${c.id}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setDetailLogsError(data?.error || 'Không thể tải lịch sử thao tác của ứng cử viên');
+        return;
+      }
+      if (data?.candidate) {
+        setDetailTarget(data.candidate);
+      }
+      setDetailLogs(Array.isArray(data?.logs) ? data.logs : []);
+    } catch {
+      setDetailLogsError('Lỗi kết nối máy chủ khi tải lịch sử thao tác');
+    } finally {
+      setLoadingDetailLogs(false);
+    }
   };
 
   const handleSaveStatusUpdate = async (e: React.FormEvent) => {
@@ -1351,11 +1407,9 @@ export default function CandidatesPage() {
                     onSort={handleSort}
                     className="px-4 py-3 whitespace-nowrap"
                   />
-                  {!isReadOnlyDirector && (
-                    <th className="text-right px-4 py-3 whitespace-nowrap sticky right-0 bg-[#F8FAFC] z-20 shadow-[-6px_0_12px_-4px_rgba(0,0,0,0.06)]">
-                      Thao tác
-                    </th>
-                  )}
+                  <th className="text-right px-4 py-3 whitespace-nowrap sticky right-0 bg-[#F8FAFC] z-20 shadow-[-6px_0_12px_-4px_rgba(0,0,0,0.06)]">
+                    Thao tác
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">
@@ -1384,13 +1438,25 @@ export default function CandidatesPage() {
                   }${c.branch?.name ? `&workArea=${encodeURIComponent(c.branch.name)}` : ''}`;
 
                   return (
-                    <tr key={c.id} className="hover:bg-[#F1F8E9]/50 group align-top">
+                    <tr
+                      key={c.id}
+                      onDoubleClick={() => openDetailModal(c)}
+                      title="Nhấp đúp hoặc bấm Chi tiết để xem thông tin đầy đủ & lịch sử thao tác"
+                      className="hover:bg-[#F1F8E9]/50 group align-top"
+                    >
                       <td className="px-3 py-3 text-center font-mono text-[#64748B]">
                         {(currentPage - 1) * pageSize + idx + 1}
                       </td>
 
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="font-bold text-[#0F172A] text-xs">{c.fullName}</div>
+                        <button
+                          type="button"
+                          onClick={() => openDetailModal(c)}
+                          title="Xem chi tiết ứng viên & lịch sử thao tác của các user"
+                          className="font-bold text-[#0F172A] hover:text-[#2E7D32] hover:underline text-xs text-left cursor-pointer"
+                        >
+                          {c.fullName}
+                        </button>
                         <div className="mt-1 inline-flex items-center gap-1.5">
                           <a
                             href={`tel:${c.phone}`}
@@ -1494,62 +1560,74 @@ export default function CandidatesPage() {
                         {formatVNDateTime(c.createdAt)}
                       </td>
 
-                      {!isReadOnlyDirector && (
-                        <td className="px-4 py-3 text-right whitespace-nowrap sticky right-0 bg-white group-hover:bg-[#F1F8E9] shadow-[-6px_0_12px_-4px_rgba(0,0,0,0.06)] z-10">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {canUpdateCandidateStatus && (
-                              <button
-                                type="button"
-                                onClick={() => openStatusModal(c)}
-                                className="h-8 px-2.5 rounded-md bg-[#8BC34A] hover:bg-[#7CB342] text-[#0F1F0E] border border-[#7CB342] font-bold text-xs inline-flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                              >
-                                <PhoneCall className="w-3.5 h-3.5" />
-                                <span>Đổi trạng thái</span>
-                              </button>
-                            )}
+                      <td className="px-4 py-3 text-right whitespace-nowrap sticky right-0 bg-white group-hover:bg-[#F1F8E9] shadow-[-6px_0_12px_-4px_rgba(0,0,0,0.06)] z-10">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openDetailModal(c)}
+                            title="Xem chi tiết ứng viên & nhật ký thao tác của các user"
+                            className="h-8 px-2.5 rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F8E9] hover:border-[#8BC34A] text-[#334155] hover:text-[#1B5E20] font-semibold text-xs inline-flex items-center gap-1 transition cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#2E7D32]" />
+                            <span>Chi tiết</span>
+                          </button>
 
-                            {canCreateEmployeeFromCandidate && isSubmitted && (
-                              <Link
-                                href={prefillEmployeeHref}
-                                title="Mở biểu mẫu tiếp nhận Hồ sơ Nhân viên với sẵn Họ tên, SĐT & Chi nhánh"
-                                className="h-8 px-2.5 rounded-md bg-[#F1F8E9] hover:bg-[#DCEDC8] text-[#1B5E20] border border-[#AED581] font-bold text-xs inline-flex items-center gap-1 transition"
-                              >
-                                <span>Tạo HS NV</span>
-                                <ArrowUpRight className="w-3.5 h-3.5" />
-                              </Link>
-                            )}
+                          {!isReadOnlyDirector && (
+                            <>
+                              {canUpdateCandidateStatus && (
+                                <button
+                                  type="button"
+                                  onClick={() => openStatusModal(c)}
+                                  className="h-8 px-2.5 rounded-md bg-[#8BC34A] hover:bg-[#7CB342] text-[#0F1F0E] border border-[#7CB342] font-bold text-xs inline-flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                                >
+                                  <PhoneCall className="w-3.5 h-3.5" />
+                                  <span>Đổi trạng thái</span>
+                                </button>
+                              )}
 
-                            {canEditInfo ? (
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(c)}
-                                title="Chỉnh sửa thông tin ứng viên"
-                                className="h-8 px-2 rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#334155] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                                {isMarketing && <span>Sửa</span>}
-                              </button>
-                            ) : (
-                              isMarketing && (
-                                <span className="px-2 py-1 rounded bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0] text-[11px] font-medium">
-                                  NS đang xử lý
-                                </span>
-                              )
-                            )}
+                              {canCreateEmployeeFromCandidate && isSubmitted && (
+                                <Link
+                                  href={prefillEmployeeHref}
+                                  title="Mở biểu mẫu tiếp nhận Hồ sơ Nhân viên với sẵn Họ tên, SĐT & Chi nhánh"
+                                  className="h-8 px-2.5 rounded-md bg-[#F1F8E9] hover:bg-[#DCEDC8] text-[#1B5E20] border border-[#AED581] font-bold text-xs inline-flex items-center gap-1 transition"
+                                >
+                                  <span>Tạo HS NV</span>
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </Link>
+                              )}
 
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteCandidate(c)}
-                                title="Xóa ứng cử viên"
-                                className="h-8 px-2 rounded-md border border-red-200 bg-white hover:bg-red-50 text-red-600 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      )}
+                              {canEditInfo ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(c)}
+                                  title="Chỉnh sửa thông tin ứng viên"
+                                  className="h-8 px-2 rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#334155] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                  {isMarketing && <span>Sửa</span>}
+                                </button>
+                              ) : (
+                                isMarketing && (
+                                  <span className="px-2 py-1 rounded bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0] text-[11px] font-medium">
+                                    NS đang xử lý
+                                  </span>
+                                )
+                              )}
+
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCandidate(c)}
+                                  title="Xóa ứng cử viên"
+                                  className="h-8 px-2 rounded-md border border-red-200 bg-white hover:bg-red-50 text-red-600 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -1925,6 +2003,329 @@ export default function CandidatesPage() {
               />
             </div>
           </form>
+        )}
+      </ModalShell>
+
+      {/* Modal 4: Chi tiết Ứng cử viên & Nhật ký thao tác của các User */}
+      <ModalShell
+        open={Boolean(detailTarget)}
+        onClose={() => setDetailTarget(null)}
+        icon={History}
+        title="Chi tiết Ứng cử viên & Nhật ký thao tác"
+        subtitle={
+          detailTarget
+            ? `${detailTarget.fullName} — SĐT: ${detailTarget.phone} (${
+                detailTarget.branch?.name
+                  ? `CN ${detailTarget.branch.name}`
+                  : detailTarget.company?.name || ''
+              })`
+            : ''
+        }
+        size="lg"
+        footer={
+          detailTarget ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+              <div className="flex flex-wrap items-center gap-2">
+                {!isReadOnlyDirector &&
+                  (isSystemAdmin ||
+                    isMarketingManager ||
+                    (isMarketingStaff && detailTarget.status === 'CANDIDATE_PENDING')) && (
+                    <Button
+                      variant="secondary"
+                      leftIcon={<Pencil className="w-3.5 h-3.5" />}
+                      onClick={() => {
+                        const target = detailTarget;
+                        setDetailTarget(null);
+                        openEditModal(target);
+                      }}
+                    >
+                      Sửa thông tin
+                    </Button>
+                  )}
+
+                {!isReadOnlyDirector && canUpdateCandidateStatus && (
+                  <Button
+                    variant="primary"
+                    leftIcon={<PhoneCall className="w-3.5 h-3.5" />}
+                    onClick={() => {
+                      const target = detailTarget;
+                      setDetailTarget(null);
+                      openStatusModal(target);
+                    }}
+                  >
+                    Đổi trạng thái
+                  </Button>
+                )}
+              </div>
+
+              <Button variant="secondary" onClick={() => setDetailTarget(null)}>
+                Đóng
+              </Button>
+            </div>
+          ) : null
+        }
+      >
+        {detailTarget && (
+          <div className="space-y-4 text-xs">
+            {/* Khối 1: Tổng quan thông tin ứng viên */}
+            {(() => {
+              const curMeta = STATUS_META[detailTarget.status] || STATUS_META.CANDIDATE_PENDING;
+              const CurIcon = curMeta.icon;
+              return (
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
+                    <div className="space-y-1">
+                      <div className="text-base font-bold text-[#0F172A]">{detailTarget.fullName}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={`tel:${detailTarget.phone}`}
+                          className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] text-[#0F172A] font-mono font-bold text-xs"
+                        >
+                          {detailTarget.phone}
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => copyPhone(detailTarget.phone)}
+                          className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] hover:bg-[#F1F5F9] text-[#475569] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>Sao chép</span>
+                        </button>
+                        {detailTarget.branch?.name ? (
+                          <span className="px-2 py-0.5 rounded-md bg-[#F1F8E9] text-[#2E7D32] border border-[#C5E1A5] font-bold text-[11px]">
+                            CN {detailTarget.branch.name}
+                            {detailTarget.branch.code ? ` (${detailTarget.branch.code})` : ''}
+                          </span>
+                        ) : null}
+                        {detailTarget.source ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white text-[#0F172A] border border-[#CBD5E1] font-semibold text-[11px]">
+                            <Megaphone className="w-3 h-3 text-[#2E7D32]" />
+                            <span>{detailTarget.source}</span>
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="text-[11px] text-[#475569]">
+                        Đơn vị pháp nhân: <strong className="text-[#0F172A]">{detailTarget.company?.name || '—'}</strong>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-bold text-xs ${curMeta.badgeClass}`}
+                      >
+                        <CurIcon className="w-4 h-4 shrink-0" />
+                        <span>{curMeta.label}</span>
+                      </span>
+                      <span className="text-[11px] font-mono text-[#64748B]">
+                        Ngày nhập: {formatVNDateTime(detailTarget.createdAt)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="rounded-lg bg-white border border-[#E2E8F0] p-3 space-y-1">
+                      <div className="text-[11px] font-bold text-[#475569] uppercase tracking-wider">
+                        Thông tin nguồn (Marketing)
+                      </div>
+                      <div className="text-[11px] text-[#64748B]">
+                        Người nhập:{' '}
+                        <strong className="text-[#0F172A]">
+                          {detailTarget.createdByName || 'Hệ thống'}
+                        </strong>
+                      </div>
+                      <div className="pt-1 text-[#0F172A] whitespace-pre-line break-words">
+                        {detailTarget.marketingNotes || (
+                          <span className="text-[#94A3B8] italic">Không có ghi chú ban đầu</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg bg-white border border-[#E2E8F0] p-3 space-y-1">
+                      <div className="text-[11px] font-bold text-[#2E7D32] uppercase tracking-wider">
+                        Kết quả liên hệ &amp; Xử lý (Nhân sự)
+                      </div>
+                      <div className="text-[11px] text-[#64748B]">
+                        Người xử lý gần nhất:{' '}
+                        <strong className="text-[#0F172A]">
+                          {detailTarget.handledByName || 'Chưa có'}
+                        </strong>
+                        {detailTarget.submittedAt
+                          ? ` · Nộp HS: ${formatVNDateTime(detailTarget.submittedAt)}`
+                          : detailTarget.contactedAt
+                          ? ` · Liên hệ: ${formatVNDateTime(detailTarget.contactedAt)}`
+                          : ''}
+                      </div>
+                      <div className="pt-1 text-[#0F172A] whitespace-pre-line break-words">
+                        {detailTarget.hrNotes || (
+                          <span className="text-[#94A3B8] italic">Chưa có ghi chú liên hệ</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Khối 2: Timeline Nhật ký thao tác của các User */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <History className="w-4 h-4 text-[#2E7D32]" />
+                  <span className="font-bold text-sm text-[#0F172A]">
+                    Lịch sử thao tác của các User
+                  </span>
+                </div>
+                {!loadingDetailLogs && (
+                  <span className="px-2 py-0.5 rounded-md bg-[#F1F8E9] text-[#2E7D32] border border-[#C5E1A5] font-mono font-bold text-[11px]">
+                    {detailLogs.length} lượt thao tác
+                  </span>
+                )}
+              </div>
+
+              {detailLogsError && <AlertBanner variant="danger">{detailLogsError}</AlertBanner>}
+
+              {loadingDetailLogs ? (
+                <div className="py-8 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-center gap-2 text-[#64748B]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#2E7D32]" />
+                  <span>Đang tải nhật ký thao tác...</span>
+                </div>
+              ) : detailLogs.length === 0 ? (
+                <div className="py-6 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-center text-[#64748B]">
+                  Chưa có nhật ký thao tác nào cho ứng cử viên này.
+                </div>
+              ) : (
+                <div className="max-h-96 overflow-y-auto pr-1">
+                  <div className="relative ml-2.5 pl-4 border-l-2 border-[#C5E1A5] space-y-3 py-1">
+                    {detailLogs.map((log, idx) => {
+                      const eventBadge =
+                        log.eventType === 'CREATE'
+                          ? {
+                              text: 'Tạo mới ứng viên',
+                              cls: 'bg-[#F1F8E9] text-[#1B5E20] border-[#AED581]',
+                            }
+                          : log.eventType === 'IMPORT'
+                          ? {
+                              text: 'Import Excel',
+                              cls: 'bg-[#F1F5F9] text-[#0F172A] border-[#CBD5E1]',
+                            }
+                          : log.eventType === 'STATUS_CHANGE'
+                          ? {
+                              text: 'Đổi trạng thái',
+                              cls: 'bg-[#8BC34A] text-[#0F1F0E] border-[#7CB342]',
+                            }
+                          : log.eventType === 'HR_NOTE_UPDATE'
+                          ? {
+                              text: 'Cập nhật ghi chú xử lý',
+                              cls: 'bg-white text-[#2E7D32] border-[#8BC34A]',
+                            }
+                          : {
+                              text: 'Chỉnh sửa thông tin',
+                              cls: 'bg-white text-[#334155] border-[#CBD5E1]',
+                            };
+
+                      const hasStatusDiff =
+                        Boolean(log.prevStatus && log.nextStatus && log.prevStatus !== log.nextStatus);
+                      const prevMeta = log.prevStatus ? STATUS_META[log.prevStatus] : null;
+                      const nextMeta = log.nextStatus ? STATUS_META[log.nextStatus] : null;
+
+                      const extraChanges = (log.changes || []).filter((ch) => {
+                        if (hasStatusDiff && ch.label === 'Trạng thái hồ sơ') return false;
+                        if (log.hrNotes && ch.label === 'Ghi chú liên hệ (NS)') return false;
+                        return true;
+                      });
+
+                      return (
+                        <div
+                          key={log.id || idx}
+                          className="relative rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-2xs"
+                        >
+                          <span
+                            className={`absolute -left-[23px] top-3.5 w-3 h-3 rounded-full border-2 border-white shadow-2xs ${
+                              idx === 0 ? 'bg-[#2E7D32]' : 'bg-[#8BC34A]'
+                            }`}
+                          />
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${eventBadge.cls}`}
+                              >
+                                {eventBadge.text}
+                              </span>
+                              <span className="font-bold text-[#0F172A]">{log.actorName}</span>
+                              {log.actorUsername && (
+                                <span className="font-mono text-[11px] text-[#64748B]">
+                                  @{log.actorUsername}
+                                </span>
+                              )}
+                              {log.actorRoleLabel && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] text-[10px] font-semibold">
+                                  {log.actorRoleLabel}
+                                </span>
+                              )}
+                            </div>
+
+                            <span className="font-mono text-[11px] text-[#475569] font-semibold">
+                              {formatVNDateTime(log.createdAt)}
+                            </span>
+                          </div>
+
+                          {hasStatusDiff && prevMeta && nextMeta && (
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-semibold ${prevMeta.badgeClass}`}
+                              >
+                                {prevMeta.label}
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5 text-[#64748B]" />
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-bold ${nextMeta.badgeClass}`}
+                              >
+                                {nextMeta.label}
+                              </span>
+                            </div>
+                          )}
+
+                          {extraChanges.length > 0 ? (
+                            <div className="mt-2 space-y-1 rounded-lg bg-[#F8FAFC] border border-[#F1F5F9] px-2.5 py-2">
+                              {extraChanges.map((ch, cIdx) => (
+                                <div key={cIdx} className="text-[11px] text-[#334155] break-words">
+                                  <span className="font-semibold text-[#0F172A]">{ch.label}:</span>{' '}
+                                  {ch.from !== undefined ? (
+                                    <>
+                                      <span className="text-[#64748B] line-through">{ch.from}</span>{' '}
+                                      <span className="text-[#64748B]">→</span>{' '}
+                                      <span className="font-semibold text-[#1B5E20]">{ch.to}</span>
+                                    </>
+                                  ) : (
+                                    <span className="text-[#0F172A]">{ch.to}</span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            !hasStatusDiff &&
+                            log.message && (
+                              <div className="mt-1.5 text-[11px] text-[#334155] leading-relaxed">
+                                {log.message}
+                              </div>
+                            )
+                          )}
+
+                          {log.hrNotes && (
+                            <div className="mt-2 rounded-lg bg-[#F1F8E9]/60 border border-[#C5E1A5] px-2.5 py-2 text-[11px] text-[#0F172A] whitespace-pre-line break-words">
+                              <span className="font-bold text-[#2E7D32]">Ghi chú xử lý: </span>
+                              {log.hrNotes}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </ModalShell>
     </div>

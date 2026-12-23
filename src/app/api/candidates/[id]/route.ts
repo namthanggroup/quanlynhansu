@@ -8,7 +8,7 @@ import {
   isMarketingManagerRole,
   getAllowedBranchIdsForUser,
 } from '@/lib/auth';
-import { writeAuditLog } from '@/lib/audit-log';
+import { extractIpAddress, writeAuditLog } from '@/lib/audit-log';
 import { formatPersonName } from '@/lib/date-format';
 import {
   cleanPhoneNumber,
@@ -17,6 +17,220 @@ import {
   normalizeCandidateStatus,
   notifyAreaHrOnCandidateUpdate,
 } from '@/lib/candidates';
+
+function resolveActorRoleLabel(
+  actor: {
+    isSystemAdmin?: boolean | null;
+    companyRoles?: Array<{ companyId: string; role: string }>;
+  } | null,
+  candidateCompanyId: string
+): string {
+  if (!actor) return 'Hệ thống';
+  if (actor.isSystemAdmin) return 'Quản trị hệ thống';
+  const roles = actor.companyRoles || [];
+  if (roles.some((r) => r.role === 'MARKETING_MANAGER')) return 'Trưởng phòng Marketing';
+  if (roles.some((r) => r.role === 'MARKETING')) return 'Marketing';
+  if (roles.some((r) => r.role === 'SUPERVISORY_BOARD')) return 'Ban kiểm soát';
+  if (roles.some((r) => r.role === 'DIRECTOR')) return 'Giám đốc';
+
+  const matched = roles.find((r) => r.companyId === candidateCompanyId)?.role || roles[0]?.role || '';
+  switch (matched) {
+    case 'COMPANY_ADMIN':
+      return 'Quản trị công ty';
+    case 'HR':
+      return 'Nhân sự đơn vị';
+    case 'DEPT_MANAGER':
+      return 'Quản lý phòng';
+    case 'ACCOUNTANT':
+      return 'Kế toán';
+    default:
+      return 'Nhân sự';
+  }
+}
+
+export async function GET(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get('token')?.value;
+    const payload = token ? verifyToken(token) : null;
+
+    if (!payload) {
+      return NextResponse.json({ error: 'Phiên đăng nhập đã hết hạn' }, { status: 401 });
+    }
+
+    const { id } = await context.params;
+    const candidate = await prisma.candidate.findUnique({
+      where: { id },
+      include: {
+        company: { select: { id: true, code: true, name: true } },
+        branch: { select: { id: true, code: true, name: true } },
+      },
+    });
+
+    if (!candidate) {
+      return NextResponse.json({ error: 'Không tìm thấy ứng cử viên' }, { status: 404 });
+    }
+
+    const isGlobal = Boolean(payload.isSystemAdmin || isMarketingRole(payload));
+    if (!isGlobal) {
+      if (payload.canViewAllCompanies) {
+        const assigned = await prisma.userCompanyRole.findMany({
+          where: { userId: payload.userId },
+          select: { companyId: true },
+        });
+        const assignedSet = new Set(assigned.map((r) => r.companyId));
+        if (!assignedSet.has(candidate.companyId)) {
+          return NextResponse.json(
+            { error: 'Bạn không có quyền xem ứng cử viên thuộc đơn vị này' },
+            { status: 403 }
+          );
+        }
+      } else {
+        if (candidate.companyId !== payload.activeCompanyId) {
+          return NextResponse.json(
+            { error: 'Ứng cử viên này không thuộc đơn vị bạn đang phụ trách' },
+            { status: 403 }
+          );
+        }
+        const allowedBranchIds = await getAllowedBranchIdsForUser(
+          prisma,
+          payload,
+          candidate.companyId
+        );
+        if (
+          allowedBranchIds.length > 0 &&
+          candidate.branchId &&
+          !allowedBranchIds.includes(candidate.branchId)
+        ) {
+          return NextResponse.json(
+            { error: 'Bạn không có quyền xem ứng cử viên thuộc chi nhánh này' },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
+    const rawLogs = await prisma.auditLog.findMany({
+      where: { recordId: id },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            isSystemAdmin: true,
+            companyRoles: {
+              select: { companyId: true, role: true },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 150,
+    });
+
+    const formattedLogs = rawLogs.map((log) => {
+      let parsed: Record<string, any> = {};
+      if (log.detailsJson) {
+        try {
+          parsed = JSON.parse(log.detailsJson);
+        } catch {
+          parsed = { message: log.detailsJson };
+        }
+      }
+
+      const rawAction = String(log.action || '').trim().toUpperCase();
+      const normAction =
+        rawAction === 'CREATE' || rawAction === 'TẠO MỚI' || rawAction === 'TẠO'
+          ? 'CREATE'
+          : rawAction === 'IMPORT'
+          ? 'IMPORT'
+          : rawAction === 'DELETE' || rawAction === 'XÓA'
+          ? 'DELETE'
+          : 'UPDATE';
+
+      const prevSt = parsed.prevStatus ? normalizeCandidateStatus(parsed.prevStatus) : null;
+      const nextSt = parsed.nextStatus ? normalizeCandidateStatus(parsed.nextStatus) : null;
+      const hasStatusChange = Boolean(prevSt && nextSt && prevSt !== nextSt);
+
+      const eventType =
+        normAction === 'CREATE'
+          ? 'CREATE'
+          : normAction === 'IMPORT'
+          ? 'IMPORT'
+          : hasStatusChange
+          ? 'STATUS_CHANGE'
+          : parsed.hrNotes !== undefined && (!Array.isArray(parsed.changes) || parsed.changes.length <= 1)
+          ? 'HR_NOTE_UPDATE'
+          : 'INFO_UPDATE';
+
+      return {
+        id: log.id,
+        action: normAction,
+        eventType,
+        createdAt: log.createdAt,
+        actorName: log.user?.fullName || 'Hệ thống',
+        actorUsername: log.user?.email || '',
+        actorRoleLabel: resolveActorRoleLabel(log.user, candidate.companyId),
+        message: String(parsed.message || ''),
+        prevStatus: prevSt,
+        prevStatusLabel: prevSt ? getCandidateStatusLabel(prevSt) : null,
+        nextStatus: nextSt,
+        nextStatusLabel: nextSt ? getCandidateStatusLabel(nextSt) : null,
+        hrNotes: parsed.hrNotes ?? null,
+        changes: Array.isArray(parsed.changes) ? parsed.changes : [],
+      };
+    });
+
+    const hasInitialCreationLog = formattedLogs.some(
+      (l) => l.action === 'CREATE' || l.action === 'IMPORT'
+    );
+
+    if (!hasInitialCreationLog) {
+      const unitLabel = candidate.branch?.name
+        ? `CN ${candidate.branch.name}`
+        : candidate.company?.name || '—';
+      formattedLogs.push({
+        id: `init-${candidate.id}`,
+        action: 'CREATE',
+        eventType: 'CREATE',
+        createdAt: candidate.createdAt,
+        actorName: candidate.createdByName || 'Marketing',
+        actorUsername: '',
+        actorRoleLabel: 'Marketing',
+        message: `Tiếp nhận hồ sơ ứng cử viên lên hệ thống — Đơn vị: ${unitLabel}`,
+        prevStatus: null,
+        prevStatusLabel: null,
+        nextStatus: 'CANDIDATE_PENDING',
+        nextStatusLabel: 'Chưa nộp hồ sơ',
+        hrNotes: null,
+        changes: [
+          { label: 'Đơn vị tiếp nhận', to: unitLabel },
+          ...(candidate.source ? [{ label: 'Nguồn ứng viên', to: candidate.source }] : []),
+          ...(candidate.marketingNotes
+            ? [{ label: 'Ghi chú ban đầu', to: candidate.marketingNotes }]
+            : []),
+        ],
+      });
+    }
+
+    return NextResponse.json({
+      candidate: {
+        ...candidate,
+        status: normalizeCandidateStatus(candidate.status),
+      },
+      logs: formattedLogs,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error.message || 'Không thể tải chi tiết ứng cử viên' },
+      { status: 500 }
+    );
+  }
+}
 
 export async function PATCH(
   req: Request,
@@ -227,6 +441,58 @@ export async function PATCH(
     const finalStatus = normalizeCandidateStatus(updated.status);
     const statusChanged = finalStatus !== prevStatus;
 
+    const prevUnitLabel = existing.branch?.name
+      ? `CN ${existing.branch.name}`
+      : existing.company?.name || '—';
+    const nextUnitLabel = updated.branch?.name
+      ? `CN ${updated.branch.name}`
+      : updated.company?.name || '—';
+
+    const fieldChanges: Array<{ label: string; from?: string; to?: string }> = [];
+    if (
+      existing.companyId !== updated.companyId ||
+      (existing.branchId || null) !== (updated.branchId || null)
+    ) {
+      fieldChanges.push({ label: 'Đơn vị tiếp nhận', from: prevUnitLabel, to: nextUnitLabel });
+    }
+    if (existing.fullName !== updated.fullName) {
+      fieldChanges.push({ label: 'Họ và tên', from: existing.fullName, to: updated.fullName });
+    }
+    if (existing.phone !== updated.phone) {
+      fieldChanges.push({ label: 'Số điện thoại', from: existing.phone, to: updated.phone });
+    }
+    if (String(existing.source || '').trim() !== String(updated.source || '').trim()) {
+      fieldChanges.push({
+        label: 'Nguồn ứng viên',
+        from: existing.source || '(Trống)',
+        to: updated.source || '(Trống)',
+      });
+    }
+    if (
+      String(existing.marketingNotes || '').trim() !==
+      String(updated.marketingNotes || '').trim()
+    ) {
+      fieldChanges.push({
+        label: 'Ghi chú (Marketing)',
+        from: existing.marketingNotes || '(Trống)',
+        to: updated.marketingNotes || '(Trống)',
+      });
+    }
+    if (statusChanged) {
+      fieldChanges.push({
+        label: 'Trạng thái hồ sơ',
+        from: getCandidateStatusLabel(prevStatus),
+        to: getCandidateStatusLabel(finalStatus),
+      });
+    }
+    if (String(existing.hrNotes || '').trim() !== String(updated.hrNotes || '').trim()) {
+      fieldChanges.push({
+        label: 'Ghi chú liên hệ (NS)',
+        from: existing.hrNotes || '(Chưa có)',
+        to: updated.hrNotes || '(Trống)',
+      });
+    }
+
     await notifyAreaHrOnCandidateUpdate(prisma, {
       actorUserId: payload.userId,
       actorName: payload.fullName || 'Hệ thống',
@@ -234,24 +500,33 @@ export async function PATCH(
       nextCandidate: updated,
     });
 
-    writeAuditLog({
-      userId: payload.userId,
-      companyId: updated.companyId,
-      action: 'UPDATE',
-      module: 'CANDIDATE',
-      recordId: updated.id,
-      details: {
-        message: statusChanged
-          ? `Chuyển trạng thái ứng viên ${updated.fullName} (${updated.phone}): ${getCandidateStatusLabel(
-              prevStatus
-            )} → ${getCandidateStatusLabel(finalStatus)}`
-          : `Cập nhật thông tin ứng viên: ${updated.fullName} (${updated.phone})`,
-        prevStatus,
-        nextStatus: finalStatus,
-        hrNotes: updated.hrNotes,
-      },
-      req,
-    });
+    try {
+      await prisma.auditLog.create({
+        data: {
+          userId: payload.userId,
+          companyId: updated.companyId,
+          action: 'UPDATE',
+          module: 'CANDIDATE',
+          recordId: updated.id,
+          ipAddress: extractIpAddress(req),
+          detailsJson: JSON.stringify({
+            message: statusChanged
+              ? `Chuyển trạng thái ứng viên ${updated.fullName} (${updated.phone}): ${getCandidateStatusLabel(
+                  prevStatus
+                )} → ${getCandidateStatusLabel(finalStatus)}`
+              : fieldChanges.length > 0
+              ? `Cập nhật ${fieldChanges.map((c) => c.label).join(', ')} cho ứng viên ${updated.fullName} (${updated.phone})`
+              : `Cập nhật thông tin ứng viên: ${updated.fullName} (${updated.phone})`,
+            prevStatus,
+            nextStatus: finalStatus,
+            hrNotes: updated.hrNotes,
+            changes: fieldChanges,
+          }),
+        },
+      });
+    } catch (logErr) {
+      console.error('[Candidate AuditLog Error]:', logErr);
+    }
 
     return NextResponse.json({
       candidate: {
