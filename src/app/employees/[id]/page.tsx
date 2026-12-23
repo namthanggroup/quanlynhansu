@@ -13,7 +13,7 @@ import {
   formatStaffSubGroupLabel,
   getDepartmentsForStaffSubGroup,
 } from '@/lib/db-value-map';
-import { ArrowLeft, User, FileText, HardDrive, Shirt, ShieldCheck, Clock, AlertTriangle, Pencil, ArrowRightLeft, Paperclip, Plus, Download, Trash2, Eye, ExternalLink, ChevronRight, TrendingUp, History, RotateCcw, Printer, X, Lock, Building2 } from 'lucide-react';
+import { ArrowLeft, User, FileText, HardDrive, Shirt, ShieldCheck, Clock, AlertTriangle, Pencil, ArrowRightLeft, Paperclip, Plus, Download, Trash2, Eye, ExternalLink, ChevronRight, TrendingUp, History, RotateCcw, Printer, X, Lock, Building2, UserPlus, CheckCircle2 } from 'lucide-react';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import DateInput from '@/components/ui/DateInput';
 import CccdHistoryPopupModal, { CccdHistoryMatch } from '@/components/CccdHistoryPopupModal';
@@ -1440,8 +1440,105 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
     setLoading(false);
   };
 
+  const [contractAccountState, setContractAccountState] = useState<{
+    loading: boolean;
+    creating: boolean;
+    exists: boolean;
+    account: any | null;
+  }>({
+    loading: false,
+    creating: false,
+    exists: false,
+    account: null,
+  });
+
+  const checkContractAppAccount = async (empId = params.id) => {
+    if (!empId) return;
+    setContractAccountState((prev) => ({ ...prev, loading: true }));
+    try {
+      const res = await fetch(`/api/employees/${empId}/contract-account`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setContractAccountState((prev) => ({
+          ...prev,
+          loading: false,
+          exists: Boolean(data?.exists),
+          account: data?.account || null,
+        }));
+        return;
+      }
+    } catch {
+      // ignore transient check failure so user can still attempt creation
+    }
+    setContractAccountState((prev) => ({ ...prev, loading: false }));
+  };
+
+  const handleCreateContractAppAccount = async () => {
+    if (!employee?.id || contractAccountState.creating || contractAccountState.exists) return;
+    const msnv = String(employee.employeeCode || '').trim().toUpperCase();
+    setContractAccountState((prev) => ({ ...prev, creating: true }));
+    try {
+      const res = await fetch(`/api/employees/${employee.id}/contract-account`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => null);
+
+      if (res.status === 201 || (res.ok && data?.success)) {
+        const pwd = data?.defaultPassword || data?.account?.mat_khau_khoi_tao || '123123';
+        const msg = `Đã tạo tài khoản Hợp đồng thành công (Tên đăng nhập: ${msnv} · Mật khẩu mặc định: ${pwd})`;
+        setContractAccountState({
+          loading: false,
+          creating: false,
+          exists: true,
+          account: data?.account || null,
+        });
+        showToast({
+          title: 'Tạo TK ĐK Hợp đồng thành công',
+          message: msg,
+          variant: 'success',
+          durationMs: 7000,
+        });
+        refreshEmployee();
+        return;
+      }
+
+      if (res.status === 409 || data?.alreadyExists) {
+        const msg = `Nhân viên ${msnv} đã có tài khoản Hợp đồng trước đó`;
+        setContractAccountState({
+          loading: false,
+          creating: false,
+          exists: true,
+          account: data?.account || null,
+        });
+        showToast({
+          title: 'Đã có TK ĐK Hợp đồng',
+          message: msg,
+          variant: 'info',
+          durationMs: 6000,
+        });
+        return;
+      }
+
+      setContractAccountState((prev) => ({ ...prev, creating: false }));
+      await showAlert({
+        title: 'Không thể tạo TK ĐK Hợp đồng',
+        message: data?.error || data?.message || 'Không thể kết nối tới hệ thống Đăng ký hợp đồng.',
+        variant: 'danger',
+      });
+    } catch (err: any) {
+      setContractAccountState((prev) => ({ ...prev, creating: false }));
+      await showAlert({
+        title: 'Lỗi kết nối hệ thống Hợp đồng',
+        message: err?.message || 'Không thể kết nối tới hệ thống Đăng ký hợp đồng.',
+        variant: 'danger',
+      });
+    }
+  };
+
   useEffect(() => {
     refreshEmployee();
+    checkContractAppAccount(params.id);
   }, [params.id]);
 
   const handleDebtStatusChange = async (targetStatus: 'DEBT_CHECKING' | 'DEBT_CLEARED' | 'CANCEL_DEBT_CHECK') => {
@@ -1782,12 +1879,46 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
   return (
     <div className="space-y-6">
       {/* Top Navigation */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/employees" className="flex items-center gap-2 text-sm text-[#689f38] hover:text-[#2e4619] font-semibold">
           <ArrowLeft className="w-4 h-4" /> Quay lại danh sách
         </Link>
         {!isDirector && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {contractAccountState.exists ? (
+            <button
+              type="button"
+              disabled
+              title={
+                contractAccountState.account
+                  ? `Đã có TK trên tracuu.taxinamthang.vn — Tên đăng nhập: ${
+                      contractAccountState.account.msnv || employee.employeeCode
+                    } · Vai trò: ${contractAccountState.account.vai_tro || 'taixe'}`
+                  : `Nhân viên ${employee.employeeCode} đã có tài khoản bên hệ thống Hợp đồng`
+              }
+              className="bg-[#F1F8E9] text-[#2E7D32] border border-[#C5E1A5] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-not-allowed whitespace-nowrap shadow-2xs"
+            >
+              <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
+              Đã có TK ĐK Hợp đồng
+            </button>
+          ) : (
+            !['RESIGNED', 'TERMINATED', 'NGHỈ VIỆC'].includes(employee.status) && (
+              <button
+                type="button"
+                disabled={contractAccountState.loading || contractAccountState.creating}
+                onClick={handleCreateContractAppAccount}
+                title="Khởi tạo tài khoản trên hệ thống Đăng ký Hợp đồng (tracuu.taxinamthang.vn) — Vai trò mặc định: Tài xế, Mật khẩu mặc định: 123123"
+                className="bg-[#2E7D32] hover:bg-[#1B5E20] disabled:opacity-60 disabled:cursor-not-allowed text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer whitespace-nowrap"
+              >
+                <UserPlus className="w-4 h-4" />
+                {contractAccountState.loading
+                  ? 'Đang kiểm tra TK...'
+                  : contractAccountState.creating
+                  ? 'Đang tạo TK ĐK HĐ...'
+                  : 'Tạo TK ĐK Hợp đồng'}
+              </button>
+            )
+          )}
           {!['RESIGNED', 'TERMINATED'].includes(employee.status) && (
             <button
               type="button"
@@ -2945,6 +3076,9 @@ export default function EmployeeDetailPage(props: { params: Promise<{ id: string
                 if (log.module === 'EMPLOYEE') {
                   if (log.action === 'CREATE') {
                     return { label: 'Tiếp nhận nhân viên', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+                  }
+                  if (log.action === 'CREATE_CONTRACT_ACCOUNT') {
+                    return { label: 'Tạo TK ĐK Hợp đồng', cls: 'bg-[#f1f8e9] text-[#2e7d32] border-[#c5e1a5]' };
                   }
                   if (summary.includes('công nợ') || log.details?.status === 'DEBT_CHECKING' || log.details?.status === 'DEBT_CLEARED') {
                     return { label: 'Xác nhận công nợ', cls: 'bg-amber-50 text-amber-800 border-amber-200' };

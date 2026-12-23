@@ -55,6 +55,7 @@ const ACTION_CONFIG: Record<string, { label: string; color: string }> = {
   ISSUE: { label: 'Cấp phát', color: 'bg-[#f1f8e9] text-[#33691e] border-[#c5e1a5]' },
   APPROVE: { label: 'Phê duyệt', color: 'bg-green-50 text-green-700 border-green-200' },
   EXPORT: { label: 'Xuất dữ liệu', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+  CREATE_CONTRACT_ACCOUNT: { label: 'Tạo TK ĐK Hợp đồng', color: 'bg-[#f1f8e9] text-[#2e7d32] border-[#c5e1a5]' },
 };
 
 export default function AuditLogsPage() {
