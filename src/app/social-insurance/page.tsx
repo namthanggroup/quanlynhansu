@@ -426,7 +426,7 @@ export default function SocialInsurancePage() {
                         if (!isDirector) openEdit(rec);
                       }}
                       title={!isDirector ? 'Nhấn đúp để chỉnh sửa hồ sơ BHXH' : undefined}
-                      className={`hover:bg-[#F1F8E9]/60 transition-colors select-none group ${!isDirector ? 'cursor-pointer' : ''}`}
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text group"
                     >
                       <td className="px-4 py-3 font-mono font-bold text-[#33691e] whitespace-nowrap">
                         {rec.employee?.employeeCode || '-'}

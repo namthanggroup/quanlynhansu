@@ -494,7 +494,7 @@ export default function ContractTemplatesPage() {
                     key={tpl.id}
                     onDoubleClick={() => openEditModal(tpl)}
                     title="Nhấn đúp để chỉnh sửa mẫu hợp đồng"
-                    className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none"
+                    className="hover:bg-[#F1F8E9]/60 transition-colors select-text"
                   >
                     <td className="px-6 py-4">
                       <div className="font-bold text-slate-800 text-base">{tpl.name}</div>

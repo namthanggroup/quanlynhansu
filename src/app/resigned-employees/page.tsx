@@ -931,9 +931,14 @@ export default function ResignedEmployeesPage() {
                   return (
                     <tr
                       key={emp.id}
-                      onClick={() => openDetailModal(emp, 'DETAIL')}
+                      onClick={() => {
+                        if (typeof window !== 'undefined' && window.getSelection()?.toString().trim()) {
+                          return;
+                        }
+                        openDetailModal(emp, 'DETAIL');
+                      }}
                       onDoubleClick={() => openDetailModal(emp, 'DETAIL')}
-                      className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none group"
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text group"
                       title="Bấm hoặc nhấn đúp vào dòng này để xem chi tiết và xuất Quyết định"
                     >
                       <td className="px-4 py-3.5 font-mono font-bold text-[#33691e] whitespace-nowrap group-hover:underline">

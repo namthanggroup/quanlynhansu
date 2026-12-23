@@ -1119,7 +1119,12 @@ export default function CandidatesPage() {
                   return (
                     <tr
                       key={u.key}
-                      onClick={() => setUnitFilter(activeUnit ? 'ALL' : u.key)}
+                      onClick={() => {
+                        if (typeof window !== 'undefined' && window.getSelection()?.toString().trim()) {
+                          return;
+                        }
+                        setUnitFilter(activeUnit ? 'ALL' : u.key);
+                      }}
                       className={`cursor-pointer transition ${
                         activeUnit ? 'bg-[#F1F8E9] font-semibold' : 'hover:bg-[#F8FAFC]'
                       }`}

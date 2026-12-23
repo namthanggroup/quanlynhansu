@@ -399,7 +399,7 @@ export default function FormTemplatesPage() {
                         if (!isDirector) openEditModal(item);
                       }}
                       title={!isDirector ? 'Nhấp đúp để chỉnh sửa biểu mẫu' : undefined}
-                      className={`group hover:bg-[#F1F8E9]/60 transition-colors select-none ${!isDirector ? 'cursor-pointer' : ''}`}
+                      className="group hover:bg-[#F1F8E9]/60 transition-colors select-text"
                     >
                       <td className="px-4 py-3.5 text-center font-mono text-slate-400 font-bold">
                         {stt}

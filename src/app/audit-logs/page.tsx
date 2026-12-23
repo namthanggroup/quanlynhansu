@@ -338,7 +338,7 @@ export default function AuditLogsPage() {
                         key={log.id}
                         onDoubleClick={() => setSelectedLog(log)}
                         title="Nhấp đúp để xem chi tiết nhật ký"
-                        className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none group"
+                        className="hover:bg-[#F1F8E9]/60 transition-colors select-text group"
                       >
                         <td className="px-4 py-3 font-mono text-slate-500 whitespace-nowrap">
                           {formatVNDateTime(log.createdAt)}

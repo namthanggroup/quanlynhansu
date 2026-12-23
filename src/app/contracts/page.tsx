@@ -1305,7 +1305,7 @@ export default function ContractsPage() {
                       key={c.id}
                       onDoubleClick={() => openExportModal([c], 'detail')}
                       title="Nhấn đúp để xem chi tiết hợp đồng & xuất DOCX / PDF"
-                      className={`group hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none ${isChecked ? 'bg-[#f1f8e9]/70' : ''}`}
+                      className={`group hover:bg-[#F1F8E9]/60 transition-colors select-text ${isChecked ? 'bg-[#f1f8e9]/70' : ''}`}
                     >
                       <td className="px-4 py-3.5 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                         <input

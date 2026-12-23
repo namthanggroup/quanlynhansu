@@ -1057,7 +1057,7 @@ export default function UsersPage() {
                     <tr
                       key={user.id}
                       onDoubleClick={() => openEdit(user)}
-                      className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none group"
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text group"
                     >
                       <td className="px-4 py-3 whitespace-nowrap min-w-[200px]">
                         <div className="flex items-center gap-1.5 flex-wrap">

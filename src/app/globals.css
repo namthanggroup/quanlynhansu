@@ -335,3 +335,16 @@ select:not(:disabled) {
     color: #0F1F0E;
   }
 }
+
+/* Cho phép bôi đen và copy văn bản thoải mái trên tất cả các bảng dữ liệu (Grid View) */
+table tbody,
+table tbody tr,
+table tbody td {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+table tbody td button {
+  user-select: none;
+  -webkit-user-select: none;
+}

@@ -512,7 +512,7 @@ export default function HrNotebookPage() {
                       onDoubleClick={() => {
                         if (!isDirector) openEditModal(task);
                       }}
-                      className={`group transition select-none ${!isDirector ? 'cursor-pointer' : ''} ${
+                      className={`group transition select-text ${
                         task.isCompleted
                           ? 'bg-[#F8FAFC] text-[#64748B]'
                           : isDueOrOverdue

@@ -773,7 +773,7 @@ export default function EmployeesPage() {
                     key={emp.id}
                     onDoubleClick={() => router.push(`/employees/${emp.id}`)}
                     title="Nhấn đúp để mở hồ sơ chi tiết nhân viên"
-                    className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none group"
+                    className="hover:bg-[#F1F8E9]/60 transition-colors select-text group"
                   >
                     <td className="px-4 py-3 font-mono font-bold text-[#33691e] whitespace-nowrap">{emp.employeeCode}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap min-w-[170px]">

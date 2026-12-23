@@ -1270,7 +1270,7 @@ export default function DashboardPage() {
                     <tr
                       key={e.id}
                       onDoubleClick={() => handleRowDoubleClick(e)}
-                      className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none"
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text"
                     >
                       <td className="px-4 py-3 font-mono text-[#64748B] whitespace-nowrap">{startRowIndex + idx + 1}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -1321,7 +1321,7 @@ export default function DashboardPage() {
                     <tr
                       key={e.id}
                       onDoubleClick={() => handleRowDoubleClick(e)}
-                      className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none"
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text"
                     >
                       <td className="px-4 py-3 font-mono text-[#64748B] whitespace-nowrap">{startRowIndex + idx + 1}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -1368,7 +1368,7 @@ export default function DashboardPage() {
                     <tr
                       key={e.id}
                       onDoubleClick={() => handleRowDoubleClick(e)}
-                      className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none"
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text"
                     >
                       <td className="px-4 py-3 font-mono text-[#64748B] whitespace-nowrap">{startRowIndex + idx + 1}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -1418,7 +1418,7 @@ export default function DashboardPage() {
                     <tr
                       key={d.id}
                       onDoubleClick={() => handleRowDoubleClick(d)}
-                      className="hover:bg-sky-50/50 transition-colors cursor-pointer select-none"
+                      className="hover:bg-sky-50/50 transition-colors select-text"
                     >
                       <td className="px-4 py-3 font-mono text-[#64748B] whitespace-nowrap">{startRowIndex + idx + 1}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -1481,7 +1481,7 @@ export default function DashboardPage() {
                     <tr
                       key={b.id}
                       onDoubleClick={() => handleRowDoubleClick(b)}
-                      className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none"
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text"
                     >
                       <td className="px-4 py-3 font-mono text-[#64748B] whitespace-nowrap">{startRowIndex + idx + 1}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -1529,7 +1529,7 @@ export default function DashboardPage() {
                     <tr
                       key={b.id}
                       onDoubleClick={() => handleRowDoubleClick(b)}
-                      className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none"
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text"
                     >
                       <td className="px-4 py-3 font-mono text-[#64748B] whitespace-nowrap">{startRowIndex + idx + 1}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -1583,7 +1583,7 @@ export default function DashboardPage() {
                     <tr
                       key={e.id}
                       onDoubleClick={() => handleRowDoubleClick(e)}
-                      className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none"
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text"
                     >
                       <td className="px-4 py-3 font-mono text-[#64748B] whitespace-nowrap">{startRowIndex + idx + 1}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -1640,7 +1640,7 @@ export default function DashboardPage() {
                     <tr
                       key={c.id}
                       onDoubleClick={() => handleRowDoubleClick(c)}
-                      className="hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none"
+                      className="hover:bg-[#F1F8E9]/60 transition-colors select-text"
                     >
                       <td className="px-4 py-3 font-mono text-[#64748B] whitespace-nowrap">{startRowIndex + idx + 1}</td>
                       <td className="px-4 py-3 whitespace-nowrap">

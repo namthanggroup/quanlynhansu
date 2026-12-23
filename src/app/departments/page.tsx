@@ -728,7 +728,7 @@ export default function DepartmentsPage() {
                     <React.Fragment key={dept.id}>
                       <tr
                         onDoubleClick={() => openEditDeptModal(dept)}
-                        className={`hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none ${
+                        className={`hover:bg-[#F1F8E9]/60 transition-colors select-text ${
                           isInactive ? 'opacity-70 bg-[#F8FAFC]/50' : ''
                         }`}
                       >

@@ -424,7 +424,7 @@ export default function CatalogsPage() {
                       {/* Root Category Row */}
                       <tr
                         onDoubleClick={() => openEditModal(rootCat)}
-                        className={`hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none font-medium ${
+                        className={`hover:bg-[#F1F8E9]/60 transition-colors select-text font-medium ${
                           rootCat.status === 'INACTIVE' ? 'opacity-70 bg-[#F8FAFC]/50' : ''
                         }`}
                       >
@@ -522,7 +522,7 @@ export default function CatalogsPage() {
                           <tr
                             key={child.id}
                             onDoubleClick={() => openEditModal(child)}
-                            className={`bg-[#F8FAFC] hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none border-l-4 border-l-[#8BC34A] ${
+                            className={`bg-[#F8FAFC] hover:bg-[#F1F8E9]/60 transition-colors select-text border-l-4 border-l-[#8BC34A] ${
                               child.status === 'INACTIVE' ? 'opacity-70' : ''
                             }`}
                           >
@@ -590,7 +590,7 @@ export default function CatalogsPage() {
                 <tr
                   key={cat.id}
                   onDoubleClick={() => openEditModal(cat)}
-                  className={`hover:bg-[#F1F8E9]/60 transition-colors cursor-pointer select-none ${
+                  className={`hover:bg-[#F1F8E9]/60 transition-colors select-text ${
                     cat.status === 'INACTIVE' ? 'opacity-70 bg-[#F8FAFC]/50' : ''
                   }`}
                 >
